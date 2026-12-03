@@ -1358,6 +1358,26 @@ export class TAPOCamera extends OnvifCamera {
     return recordingSnapshot(this.config.ipAddress, this.config.password, clientId, startTime);
   }
 
+  async probeFaceApi() {
+    const probes = [
+      {method:'getFaceDetectionConfig',params:{face_detection:{name:['detection']}}},
+      ...['getFaceList','getFaceInfo','searchFaceList','getFaceLibrary','getFaceAlbum','getFaceCollection','getPersonList','searchFaceEvent'].map(method=>({method,params:{face_detection:{name:['list']}}})),
+      ...['face_list','library'].map(name=>({method:'getFaceDetectionConfig',params:{face_detection:{name:[name]}}}))
+    ];
+    const results = [];
+    for (const probe of probes) {
+      try {
+        const response = await this.apiRequest({method:'multipleRequest',params:{requests:[probe]}});
+        const entry = response?.result?.responses?.[0];
+        const safe = JSON.stringify(entry ?? {error_code:response?.error_code ?? null}, (key,value)=> /password|token|secret|credential|private_key|public_key|authorization/i.test(key)?'[redacted]':typeof value==='string'&&value.length>2048?'[long string omitted]':value);
+        results.push({method:probe.method,params:probe.params,response:safe.slice(0,12000)});
+      } catch (error) {
+        results.push({method:probe.method,params:probe.params,error:'API request failed'});
+      }
+    }
+    return results;
+  }
+
   async getDetectionEvents(startTime?: number, endTime?: number): Promise<any[]> {
     const now = Math.floor(Date.now() / 1000);
     const response = await this.apiRequest({
