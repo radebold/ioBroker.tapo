@@ -1,13 +1,11 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.15",
+    "version": "0.6.13-beta.1",
     "news": {
-      "0.6.15": {"en": "Synchronize shipped JavaScript with fork changes", "de": "Ausgelieferten JavaScript-Code mit Fork-Änderungen synchronisieren"},
-      "0.6.14": {"en": "Correct camera alias decoding", "de": "Kameranamen korrekt dekodieren"},
-      "0.6.13": {
-        "en": "Fork: opt-in camera face event processing and local name mapping",
-        "de": "Fork: aktivierbare Gesichtsereignisse und lokale Namenszuordnung"
+      "0.6.13-beta.1": {
+        "en": "Fork beta: face event processing, local name mapping, camera alias correction and updated runtime JavaScript",
+        "de": "Fork-Beta: Gesichtsereignisse, lokale Namenszuordnung, korrigierte Kameranamen und aktualisierter JavaScript-Code"
       },
       "0.6.12": {
         "en": "Fix intermittent 'Expected double-quoted property name in JSON' on KLAP/TPAP devices: requests per device are now serialized, so rapid commands (or a poll racing a command) no longer corrupt the AES sequence and garble the decrypted response",
@@ -294,8 +292,13 @@
       "pl": "Adapter do TP-Link Tapo",
       "zh-cn": "TP-Link Tapo 适配器"
     },
-    "authors": ["TA2k <tombox2020@gmail.com>"],
-    "keywords": ["tp-link", "tapo"],
+    "authors": [
+      "TA2k <tombox2020@gmail.com>"
+    ],
+    "keywords": [
+      "tp-link",
+      "tapo"
+    ],
     "license": "MIT",
     "platform": "Javascript/Node.js",
     "main": "build/main.js",
@@ -324,8 +327,12 @@
       }
     ]
   },
-  "encryptedNative": ["password"],
-  "protectedNative": ["password"],
+  "encryptedNative": [
+    "password"
+  ],
+  "protectedNative": [
+    "password"
+  ],
   "native": {
     "username": "",
     "password": "",
