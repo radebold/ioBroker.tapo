@@ -920,6 +920,12 @@ class Tapo extends utils.Adapter {
         ['snapshotStatus', 'string', false, 'idle'],
         ['snapshotError', 'string', false, ''],
         ['requestSnapshot', 'number', true, 0],
+        ['requestHistory', 'boolean', true, false],
+        ['availableEvents', 'string', false, '[]'],
+        ['historyStatus', 'string', false, 'idle'],
+        ['lastImageFaceIds', 'string', false, '[]'],
+        ['lastImagePreview', 'string', false, ''],
+        ['snapshotRequestedTimestamp', 'number', false, 0],
       ];
       for (const [name, type, write, initial] of definitions) {
         const id = base + '.' + name;
@@ -934,6 +940,25 @@ class Tapo extends utils.Adapter {
       const history = JSON.parse(String((await this.getStateAsync(base + '.history'))?.val ?? '[]'));
       if (!Array.isArray(history)) throw new Error('Invalid face history');
       const seen = new Set(history.map(e => e.key));
+      if ((await this.getStateAsync(base + '.enabled'))?.ack === false) await this.setStateAsync(base + '.enabled', true, true);
+      let available = normalizeFaceEvents(deviceId, events);
+      if ((await this.getStateAsync(base + '.requestHistory'))?.val === true) {
+        await this.setStateAsync(base + '.requestHistory', false, true);
+        await this.setStateAsync(base + '.historyStatus', 'loading', true);
+        try {
+          const end = Math.floor(Date.now() / 1000);
+          const older = await this.deviceObjects[deviceId].getDetectionEvents(end - 86400, end);
+          available = normalizeFaceEvents(deviceId, older);
+          await this.setStateAsync(base + '.availableEvents', JSON.stringify(available), true);
+          await this.setStateAsync(base + '.historyStatus', 'success', true);
+        } catch (error) {
+          await this.setStateAsync(base + '.historyStatus', 'error: ' + (error instanceof Error ? error.message : String(error)), true);
+        }
+      }
+      const cached = JSON.parse(String((await this.getStateAsync(base + '.availableEvents'))?.val ?? '[]'));
+      const merged = new Map([...history, ...(Array.isArray(cached) ? cached : []), ...available].map(e => [e.key, e]));
+      const catalog = [...merged.values()].sort((a,b) => b.startTime - a.startTime).slice(0,1000);
+      await this.setStateChangedAsync(base + '.availableEvents', JSON.stringify(catalog), true);
       const now = Math.floor(Date.now() / 1000);
       const fresh = normalizeFaceEvents(deviceId, events).filter(e => e.startTime >= now - 900 && e.startTime <= now + 60 && !seen.has(e.key));
       let count = Number((await this.getStateAsync(base + '.eventCount'))?.val ?? 0);
@@ -953,12 +978,16 @@ class Tapo extends utils.Adapter {
       const target = request > 0 ? Math.floor(request > 1e12 ? request / 1000 : request) : fresh[fresh.length - 1]?.startTime;
       if (target && Number.isSafeInteger(target)) {
         if (request > 0) await this.setStateAsync(base + '.requestSnapshot', 0, true);
+        await this.setStateAsync(base + '.snapshotRequestedTimestamp', target * 1000, true);
         await this.setStateAsync(base + '.snapshotStatus', 'loading', true);
         try {
           const image = await this.deviceObjects[deviceId].getRecordingSnapshot(target);
           await this.setStateAsync(base + '.lastImage', image.toString('base64'), true);
           await this.setStateAsync(base + '.lastImageTimestamp', target * 1000, true);
           await this.setStateAsync(base + '.lastImageEventId', JSON.stringify([deviceId, target]), true);
+          const matching = catalog.filter(e => e.startTime === target);
+          await this.setStateAsync(base + '.lastImageFaceIds', JSON.stringify([...new Set(matching.map(e => e.faceId))]), true);
+          await this.setStateAsync(base + '.lastImagePreview', '<img alt="Tapo event image" style="max-width:100%;height:auto" src="data:image/jpeg;base64,' + image.toString('base64') + '">', true);
           await this.setStateAsync(base + '.snapshotSupported', true, true);
           await this.setStateAsync(base + '.snapshotError', '', true);
           await this.setStateAsync(base + '.snapshotStatus', 'success', true);
