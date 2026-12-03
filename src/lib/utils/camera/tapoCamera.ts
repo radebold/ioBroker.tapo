@@ -1361,18 +1361,23 @@ export class TAPOCamera extends OnvifCamera {
   async probeFaceApi() {
     const probes = [
       {method:'getFaceDetectionConfig',params:{face_detection:{name:['detection']}}},
-      ...['getFaceList','getFaceInfo','searchFaceList','getFaceLibrary','getFaceAlbum','getFaceCollection','getPersonList','searchFaceEvent'].map(method=>({method,params:{face_detection:{name:['list']}}})),
-      ...['face_list','library'].map(name=>({method:'getFaceDetectionConfig',params:{face_detection:{name:[name]}}}))
+      {method:'getAppComponentList',params:{app_component:{name:['app_component_list']}}},
+      ...['familiar_face','stranger_face','familiar_face_list','stranger_face_list','face_info','face_db','face_database','face_config','face_recognition'].map(name=>({method:'getFaceDetectionConfig',params:{face_detection:{name:[name]}}})),
+      ...['getFamiliarFaceList','getStrangerFaceList','getFaceDetectionList','getFaceRecognitionList','getFaceDatabase','getFaceRecognitionConfig'].map(method=>({method,params:{face_detection:{name:['list']}}})),
+      ...['getFaceList','getFaceInfo','getPersonList'].map(method=>({method,params:{}})),
+      {method:'getFaceDetectionConfig',params:{face_detection:{name:['detection']}}},
+      {method:'getFaceList',params:{}}
     ];
     const results = [];
-    for (const probe of probes) {
+    for (const [index, probe] of probes.entries()) {
+      const direct = index >= probes.length - 2;
       try {
-        const response = await this.apiRequest({method:'multipleRequest',params:{requests:[probe]}});
-        const entry = response?.result?.responses?.[0];
+        const response = await this.apiRequest(direct ? probe : {method:'multipleRequest',params:{requests:[probe]}});
+        const entry = direct ? response : response?.result?.responses?.[0];
         const safe = JSON.stringify(entry ?? {error_code:response?.error_code ?? null}, (key,value)=> /password|token|secret|credential|private_key|public_key|authorization/i.test(key)?'[redacted]':typeof value==='string'&&value.length>2048?'[long string omitted]':value);
-        results.push({method:probe.method,params:probe.params,response:safe.slice(0,12000)});
+        results.push({direct,method:probe.method,params:probe.params,response:safe.slice(0,12000)});
       } catch (error) {
-        results.push({method:probe.method,params:probe.params,error:'API request failed'});
+        results.push({direct,method:probe.method,params:probe.params,error:'API request failed'});
       }
     }
     return results;
