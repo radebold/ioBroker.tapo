@@ -905,6 +905,8 @@ class Tapo extends utils.Adapter {
       const definitions = [
         ['enabled', 'boolean', true, false],
         ['faceDatabase', 'string', true, '{}'],
+        ['faceLinks', 'string', true, ''],
+        ['lastPersonId', 'string', false, ''],
         ['nativeFaces', 'string', false, '[]'],
         ['faceActivity', 'string', false, '{}'],
         ['nativeFaceSyncTime', 'number', false, 0],
@@ -981,6 +983,50 @@ class Tapo extends utils.Adapter {
       const nativeNames = Object.fromEntries(nativeFaces.filter(f => typeof f.name === 'string' && f.name.trim() && f.tag !== 'stranger' && !/^stranger(?:-|$)/i.test(f.name.trim()) && (typeof f.face_id === 'string' || Number.isSafeInteger(f.face_id))).map(f => [String(f.face_id), f.name.trim()]));
       const database = JSON.parse(String((await this.getStateAsync(base + '.faceDatabase'))?.val ?? '{}'));
       if (!database || typeof database !== 'object' || Array.isArray(database)) throw new Error('faceDatabase must be a JSON object');
+      // A stable local alias map, independent of names and camera writes.
+      const cleanName = (value) => typeof value === 'string' && !/^stranger(?:-|$)/i.test(value.trim()) ? value.trim() : '';
+      const ownName = (id) => cleanName(Object.prototype.hasOwnProperty.call(database,id) ? database[id] : nativeNames[id]);
+      const isFaceId = (id) => typeof id === 'string' && /^\d{1,20}$/.test(id);
+      const linkState = await this.getStateAsync(base + '.faceLinks');
+      let links = {};
+      if (linkState?.val === '') {
+        // One-time migration: only explicitly named local aliases with exactly one
+        // matching named native person. Never merge two named native records.
+        if (Number((await this.getStateAsync(base + '.nativeFaceSyncTime'))?.val || 0)>0) {
+          for (const [id,value] of Object.entries(database)) {
+            const name=cleanName(value);
+            if (!isFaceId(id) || !name || nativeNames[id]) continue;
+            const matches=Object.keys(nativeNames).filter(target=>isFaceId(target)&&ownName(target).toLocaleLowerCase('de-DE')===name.toLocaleLowerCase('de-DE'));
+            if(matches.length===1 && matches[0]!==id) links[id]=matches[0];
+          }
+          await this.setStateAsync(base + '.faceLinks',JSON.stringify(links),true);
+        }
+      } else {
+        try {
+          const parsed=JSON.parse(String(linkState?.val || '{}'));
+          if(parsed && typeof parsed==='object' && !Array.isArray(parsed)) {
+            for(const [id,target] of Object.entries(parsed)) if(isFaceId(id)&&isFaceId(target)&&id!==target) links[id]=String(target);
+          }
+        } catch { /* malformed links are ignored, never overwrite the user's data */ }
+      }
+      const personId = (id) => {
+        let current=id;
+        const visited=new Set();
+        while(links[current]) {
+          if(visited.has(current)) return id;
+          visited.add(current);
+          current=links[current];
+        }
+        return current;
+      };
+      const personName = (id) => ownName(personId(id));
+      const lastId = String((await this.getStateAsync(base + '.lastFaceId'))?.val || '');
+      if(isFaceId(lastId)) {
+        const name=personName(lastId);
+        await this.setStateChangedAsync(base + '.lastPersonId',personId(lastId),true);
+        await this.setStateChangedAsync(base + '.lastName',name||'Unknown',true);
+        await this.setStateChangedAsync(base + '.known',Boolean(name),true);
+      }
       const history = JSON.parse(String((await this.getStateAsync(base + '.history'))?.val ?? '[]'));
       if (!Array.isArray(history)) throw new Error('Invalid face history');
       const seen = new Set(history.map(e => e.key));
@@ -1001,13 +1047,12 @@ class Tapo extends utils.Adapter {
       const current = [];
       for (const event of available) {
         const old = activity.get(event.key);
-        const entry = Object.prototype.hasOwnProperty.call(database, event.faceId) ? database[event.faceId] : nativeNames[event.faceId];
-        const name = typeof entry === 'string' && !/^stranger(?:-|$)/i.test(entry.trim()) ? entry.trim() : '';
-        const row = { ...event, name, firstSeen: old?.firstSeen || pollAt, lastSeen: pollAt, polls: (Number(old?.polls) || 0) + 1 };
+        const name = personName(event.faceId);
+        const row = { ...event, name, personId:personId(event.faceId), firstSeen: old?.firstSeen || pollAt, lastSeen: pollAt, polls: (Number(old?.polls) || 0) + 1 };
         activity.set(event.key, row);
         current.push({ ...row, repeated: Boolean(old), alreadyProcessed: seen.has(event.key) });
       }
-      const rows = [...activity.values()].sort((a,b) => b.startTime - a.startTime || b.lastSeen - a.lastSeen).slice(0,100);
+      const rows = [...activity.values()].map(row=>({...row,name:personName(row.faceId),personId:personId(row.faceId)})).sort((a,b) => b.startTime - a.startTime || b.lastSeen - a.lastSeen).slice(0,100);
       await this.setStateAsync(base + '.faceActivity', JSON.stringify({pollAt, rawCount: Array.isArray(events) ? events.length : 0, faceCount: current.length, current, rows}), true);
       if ((await this.getStateAsync(base + '.requestHistory'))?.val === true) {
         await this.setStateAsync(base + '.requestHistory', false, true);
@@ -1036,9 +1081,9 @@ class Tapo extends utils.Adapter {
       const fresh = normalizeFaceEvents(deviceId, events).filter(e => e.startTime >= now - 900 && e.startTime <= now + 60 && !seen.has(e.key));
       let count = Number((await this.getStateAsync(base + '.eventCount'))?.val ?? 0);
       for (const event of fresh) {
-        const entry = Object.prototype.hasOwnProperty.call(database, event.faceId) ? database[event.faceId] : nativeNames[event.faceId];
-        const name = typeof entry === 'string' && !/^stranger(?:-|$)/i.test(entry.trim()) ? entry.trim() : '';
+        const name = personName(event.faceId);
         await this.setStateAsync(base + '.lastFaceId', event.faceId, true);
+        await this.setStateAsync(base + '.lastPersonId', personId(event.faceId), true);
         await this.setStateAsync(base + '.lastName', name || 'Unknown', true);
         await this.setStateAsync(base + '.known', Boolean(name), true);
         await this.setStateAsync(base + '.lastTimestamp', event.startTime * 1000, true);
@@ -1093,7 +1138,7 @@ class Tapo extends utils.Adapter {
         const oldImage = (await this.getStateAsync(base + '.faceImage'))?.val;
         if (typeof oldImage === 'string' && validJpeg(oldImage)) await storeImage(oldId,oldImage);
       }
-      const ids = [...new Set([...nativeFaces.map((f)=>String(f.face_id)),...catalog.map(e=>String(e.faceId))].filter(validId))].slice(0,100);
+      const ids = [...new Set([...nativeFaces.map((f)=>String(f.face_id)),...catalog.map(e=>String(e.faceId)),...Object.keys(links),...Object.values(links)].filter(validId))].slice(0,100);
       const manualId = String((await this.getStateAsync(base + '.requestFaceImage'))?.val || '');
       const automatic = (await this.getStateAsync(base + '.autoFaceImages'))?.val === true;
       const isManual = validId(manualId);
