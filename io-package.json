@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.15",
+    "version": "0.6.13-beta.16",
     "news": {
       "0.6.13-beta.11": {
         "de": "Erweiterte lesende Gesichtsdatenbank-Diagnose",
@@ -322,6 +322,10 @@
       "0.6.13-beta.15": {
         "de": "Live-Erkennungsdiagnose in der Personenverwaltung mit Ereignis-Deduplizierung",
         "en": "Live face activity diagnostics in the admin tab with event deduplication"
+      },
+      "0.6.13-beta.16": {
+        "de": "Experimentelle Empfangsbestätigung für Gesichtsbilder und TCP-Diagnose",
+        "en": "Experimental face image flow control and TCP diagnostics"
       }
     },
     "titleLang": {
