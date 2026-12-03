@@ -35,6 +35,29 @@ var import_p110 = __toESM(require("./lib/utils/p110"));
 var import_d100c = __toESM(require("./lib/utils/d100c"));
 var import_udpDiscovery = require("./lib/utils/udpDiscovery");
 var import_doorbellMonitor = require("./lib/utils/camera/doorbellMonitor");
+function normalizeFaceEvents(cameraId, events) {
+  if (!cameraId || !Array.isArray(events)) return [];
+  const result = new Map();
+  for (const event of events) {
+    if (!event || String(event.alarm_type) !== '6') continue;
+    const startTime = Number(event.start_time);
+    const endTime = Number(event.end_time ?? startTime);
+    if (!Number.isSafeInteger(startTime) || startTime <= 0 ||
+        !Number.isSafeInteger(endTime) || endTime < startTime ||
+        !Array.isArray(event.event_info)) continue;
+    for (const info of event.event_info) {
+      const raw = info?.face_id;
+      if (typeof raw !== 'string' && typeof raw !== 'number') continue;
+      if (typeof raw === 'number' && !Number.isSafeInteger(raw)) continue;
+      const faceId = String(raw);
+      if (!/^[0-9]+$/.test(faceId) || /^0+$/.test(faceId)) continue;
+      const key = JSON.stringify([cameraId, startTime, faceId]);
+      result.set(key, { cameraId, faceId, startTime, endTime, key });
+    }
+  }
+  return [...result.values()].sort((a, b) => a.startTime - b.startTime);
+}
+
 class Tapo extends utils.Adapter {
   devices;
   deviceObjects;
@@ -316,10 +339,7 @@ class Tapo extends utils.Adapter {
       for (const device of ((_b = res.data.result) == null ? void 0 : _b.deviceList) || []) {
         const id = device.deviceId;
         this.devices[id] = device;
-        let name = device.alias;
-        if (this.isBase64(device.alias)) {
-          name = Buffer.from(device.alias, "base64").toString("utf8");
-        }
+        const name = this.decodeDeviceName(device.alias, device.deviceName || id);
         this.log.debug(`Found device ${id} ${name}`);
         await this.extendObject(id, {
           type: "device",
@@ -874,6 +894,64 @@ class Tapo extends utils.Adapter {
       delete this.ringTimeouts[id];
     }, 2e3);
   }
+  faceBusy = new Set();
+
+  async processFaceEvents(deviceId, events) {
+    if (this.faceBusy.has(deviceId)) return;
+    this.faceBusy.add(deviceId);
+    const base = deviceId + '.faceRecognition';
+    try {
+      await this.setObjectNotExistsAsync(base, { type: 'channel', common: { name: 'Face recognition' }, native: {} });
+      const definitions = [
+        ['enabled', 'boolean', true, false],
+        ['faceDatabase', 'string', true, '{}'],
+        ['lastFaceId', 'string', false, ''],
+        ['lastName', 'string', false, ''],
+        ['lastTimestamp', 'number', false, 0],
+        ['lastEventId', 'string', false, ''],
+        ['known', 'boolean', false, false],
+        ['eventCount', 'number', false, 0],
+        ['lastError', 'string', false, ''],
+        ['history', 'string', false, '[]'],
+      ];
+      for (const [name, type, write, initial] of definitions) {
+        const id = base + '.' + name;
+        await this.setObjectNotExistsAsync(id, {
+          type: 'state', common: { name, type, read: true, write, role: type === 'boolean' ? 'indicator' : type === 'number' ? 'value' : 'text' }, native: {},
+        });
+        if (!(await this.getStateAsync(id))) await this.setStateAsync(id, initial, true);
+      }
+      if ((await this.getStateAsync(base + '.enabled'))?.val !== true) return;
+      const database = JSON.parse(String((await this.getStateAsync(base + '.faceDatabase'))?.val ?? '{}'));
+      if (!database || typeof database !== 'object' || Array.isArray(database)) throw new Error('faceDatabase must be a JSON object');
+      const history = JSON.parse(String((await this.getStateAsync(base + '.history'))?.val ?? '[]'));
+      if (!Array.isArray(history)) throw new Error('Invalid face history');
+      const seen = new Set(history.map(e => e.key));
+      const now = Math.floor(Date.now() / 1000);
+      const fresh = normalizeFaceEvents(deviceId, events).filter(e => e.startTime >= now - 900 && e.startTime <= now + 60 && !seen.has(e.key));
+      let count = Number((await this.getStateAsync(base + '.eventCount'))?.val ?? 0);
+      for (const event of fresh) {
+        const entry = Object.prototype.hasOwnProperty.call(database, event.faceId) ? database[event.faceId] : undefined;
+        const name = typeof entry === 'string' ? entry.trim() : '';
+        await this.setStateAsync(base + '.lastFaceId', event.faceId, true);
+        await this.setStateAsync(base + '.lastName', name || 'Unknown', true);
+        await this.setStateAsync(base + '.known', Boolean(name), true);
+        await this.setStateAsync(base + '.lastTimestamp', event.startTime * 1000, true);
+        await this.setStateAsync(base + '.eventCount', ++count, true);
+        await this.setStateAsync(base + '.lastEventId', event.key, true);
+        history.push(event);
+        await this.setStateAsync(base + '.history', JSON.stringify(history.slice(-1000)), true);
+      }
+      await this.setStateChangedAsync(base + '.lastError', '', true);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log.warn('Face event processing: ' + message);
+      await this.setStateAsync(base + '.lastError', message, true).catch(() => undefined);
+    } finally {
+      this.faceBusy.delete(deviceId);
+    }
+  }
+
   async updateDevices() {
     var _a, _b;
     try {
@@ -886,6 +964,12 @@ class Tapo extends utils.Adapter {
           this.log.debug(JSON.stringify(status));
           if (status && Object.values(status).some((v) => v !== void 0)) {
             this.json2iob.parse(deviceId, status);
+            const device = this.devices[deviceId];
+            if (device) {
+              const name = this.decodeDeviceName(device.alias, device.deviceName || deviceId);
+              const obj = await this.getObjectAsync(deviceId);
+              if (obj && obj.common.name !== name) await this.extendObjectAsync(deviceId, { common: { name } });
+            }
             if (!this.deviceObjects[deviceId]._connected) {
               this.log.info("Reconnected to " + this.deviceObjects[deviceId].ip);
             }
@@ -918,6 +1002,7 @@ class Tapo extends utils.Adapter {
               eventCount: 0
             });
           }
+          if (Array.isArray(events)) await this.processFaceEvents(deviceId, events);
           const alarmInfo = await this.deviceObjects[deviceId].getLastAlarmInfo().catch((e) => {
             this.log.debug("getLastAlarmInfo not supported: " + ((e == null ? void 0 : e.message) || e));
           });
@@ -1031,6 +1116,15 @@ class Tapo extends utils.Adapter {
     this.deviceObjects[deviceId]._connected = connected;
     await this.setState(deviceId + ".connected", connected, true);
   }
+  decodeDeviceName(value, fallback) {
+    if (typeof value !== 'string' || !value.trim()) return fallback;
+    if (!this.isBase64(value)) return value;
+    const decoded = Buffer.from(value, 'base64').toString('utf8');
+    // Plain aliases such as Nord and Sued can also be syntactically valid base64.
+    if (!decoded.trim() || /[\u0000-\u001f\u007f-\u009f\ufffd]/u.test(decoded)) return value;
+    return decoded;
+  }
+
   isBase64(str) {
     if (str === "" || str.trim() === "") {
       return false;
