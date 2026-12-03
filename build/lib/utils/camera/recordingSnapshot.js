@@ -9,7 +9,7 @@ function headers(text) {
     const i = l.indexOf(':'); return [l.slice(0,i).trim().toLowerCase(), l.slice(i+1).trim()];
   }));
 }
-function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false) {
+function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false, faceId = '') {
   return new Promise((resolve, reject) => {
     const socket = net.createConnection({host, port:8800});
     const boundary = '--client-stream-boundary--';
@@ -53,7 +53,7 @@ function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false
               key=crypto.createHash('md5').update(a.nonce+':'+hashed).digest();
               iv=crypto.createHash('md5').update(a.username+':'+a.nonce).digest();
               deviceBoundary=Buffer.from(fields(h['content-type']).boundary||'--device-stream-boundary--');
-              const payload=JSON.stringify({type:'request',seq,params:{download:{client_id:clientId,channels:[0],media_type:2,start_time:String(startTime),player_id:crypto.randomUUID()},method:'get'}});
+              const payload=JSON.stringify({type:'request',seq,params:faceId?{method:'get',image:{type:'get_face',face_id:[String(faceId)]}}:{download:{client_id:clientId,channels:[0],media_type:2,start_time:String(startTime),player_id:crypto.randomUUID()},method:'get'}});
               socket.write('--'+boundary+'\r\nContent-Type: application/json\r\nContent-Length: '+Buffer.byteLength(payload)+'\r\nX-Data-Window-Size: 50\r\n\r\n'+payload+'\r\n');
               phase=2;
             }
