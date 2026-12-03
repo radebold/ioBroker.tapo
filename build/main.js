@@ -906,6 +906,7 @@ class Tapo extends utils.Adapter {
         ['enabled', 'boolean', true, false],
         ['faceDatabase', 'string', true, '{}'],
         ['nativeFaces', 'string', false, '[]'],
+        ['faceActivity', 'string', false, '{}'],
         ['nativeFaceSyncTime', 'number', false, 0],
         ['nativeFaceSyncStatus', 'string', false, 'idle'],
         ['requestNativeFaceSync', 'boolean', true, false],
@@ -1001,6 +1002,25 @@ class Tapo extends utils.Adapter {
       }
       if ((await this.getStateAsync(base + '.enabled'))?.ack === false) await this.setStateAsync(base + '.enabled', true, true);
       let available = normalizeFaceEvents(deviceId, events);
+      // Observe raw normalized events before historical scan; never use reusable flattened slots.
+      const pollAt = Date.now();
+      let previous = {};
+      try { previous = JSON.parse(String((await this.getStateAsync(base + '.faceActivity'))?.val || '{}')) || {}; } catch { /* start a new diagnostic buffer */ }
+      const activity = new Map();
+      if (Array.isArray(previous.rows)) {
+        for (const row of previous.rows) if (row && typeof row.key === 'string') activity.set(row.key, row);
+      }
+      const current = [];
+      for (const event of available) {
+        const old = activity.get(event.key);
+        const entry = Object.prototype.hasOwnProperty.call(database, event.faceId) ? database[event.faceId] : nativeNames[event.faceId];
+        const name = typeof entry === 'string' ? entry.trim() : '';
+        const row = { ...event, name, firstSeen: old?.firstSeen || pollAt, lastSeen: pollAt, polls: (Number(old?.polls) || 0) + 1 };
+        activity.set(event.key, row);
+        current.push({ ...row, repeated: Boolean(old), alreadyProcessed: seen.has(event.key) });
+      }
+      const rows = [...activity.values()].sort((a,b) => b.startTime - a.startTime || b.lastSeen - a.lastSeen).slice(0,100);
+      await this.setStateAsync(base + '.faceActivity', JSON.stringify({pollAt, rawCount: Array.isArray(events) ? events.length : 0, faceCount: current.length, current, rows}), true);
       if ((await this.getStateAsync(base + '.requestHistory'))?.val === true) {
         await this.setStateAsync(base + '.requestHistory', false, true);
         await this.setStateAsync(base + '.historyStatus', 'loading', true);
