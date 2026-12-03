@@ -1,12 +1,28 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.5",
+    "version": "0.6.13-beta.6",
     "news": {
-      "0.6.13-beta.5": {"en": "Hourly history scan and diagnostics", "de": "Stündliche Ereignisabfrage und Diagnose"},
-      "0.6.13-beta.4": {"en": "Historical event catalog, image face IDs and HTML preview state", "de": "Ereigniskatalog, Bildzuordnung und HTML-Vorschau-Datenpunkt"},
-      "0.6.13-beta.3": {"en": "Handle multipart JPEG and report image marker diagnostics", "de": "JPEG-Teile zusammenführen und Bildmarker diagnostizieren"},
-      "0.6.13-beta.2": {"en": "Experimental stored recording JPEG retrieval", "de": "Experimenteller Abruf gespeicherter Ereignisbilder"},
+      "0.6.13-beta.6": {
+        "de": "Grafische Personenverwaltung im Admin",
+        "en": "Graphical face management in Admin"
+      },
+      "0.6.13-beta.5": {
+        "en": "Hourly history scan and diagnostics",
+        "de": "Stündliche Ereignisabfrage und Diagnose"
+      },
+      "0.6.13-beta.4": {
+        "en": "Historical event catalog, image face IDs and HTML preview state",
+        "de": "Ereigniskatalog, Bildzuordnung und HTML-Vorschau-Datenpunkt"
+      },
+      "0.6.13-beta.3": {
+        "en": "Handle multipart JPEG and report image marker diagnostics",
+        "de": "JPEG-Teile zusammenführen und Bildmarker diagnostizieren"
+      },
+      "0.6.13-beta.2": {
+        "en": "Experimental stored recording JPEG retrieval",
+        "de": "Experimenteller Abruf gespeicherter Ereignisbilder"
+      },
       "0.6.13-beta.1": {
         "en": "Fork beta: face event processing, local name mapping, camera alias correction and updated runtime JavaScript",
         "de": "Fork-Beta: Gesichtsereignisse, lokale Namenszuordnung, korrigierte Kameranamen und aktualisierter JavaScript-Code"
@@ -318,7 +334,8 @@
     "dataSource": "poll",
     "materialize": true,
     "adminUI": {
-      "config": "json"
+      "config": "json",
+      "tab": "html"
     },
     "dependencies": [
       {
@@ -329,7 +346,14 @@
       {
         "admin": ">=5.2.28"
       }
-    ]
+    ],
+    "adminTab": {
+      "singleton": true,
+      "name": {
+        "de": "Tapo Personen",
+        "en": "Tapo Faces"
+      }
+    }
   },
   "encryptedNative": [
     "password"
