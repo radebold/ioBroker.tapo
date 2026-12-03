@@ -935,6 +935,8 @@ class Tapo extends utils.Adapter {
         ['snapshotStatus', 'string', false, 'idle'],
         ['snapshotError', 'string', false, ''],
         ['requestSnapshot', 'number', true, 0],
+        ['requestEventFrame', 'string', true, ''],
+        ['eventFrameResult', 'string', false, '{}'],
         ['requestHistory', 'boolean', true, false],
         ['requestFaceApiProbe', 'boolean', true, false],
         ['faceApiProbeStatus', 'string', false, 'idle'],
@@ -1114,6 +1116,45 @@ class Tapo extends utils.Adapter {
           await this.setStateAsync(base + '.snapshotStatus', 'error', true);
         }
       }
+      // Experimental event thumbnails: separate from lastImage and face IDs.
+      // One explicitly requested frame per poll; successful images survive restarts.
+      const seriesRaw = String((await this.getStateAsync(base + '.requestEventFrame'))?.val || '');
+      if (seriesRaw) {
+        let job = JSON.parse('{}');
+        try { job = JSON.parse(seriesRaw); } catch { /* reject malformed input */ }
+        const eventTime = Number(job?.eventTime), offset = Number(job?.offset), token = String(job?.token || '');
+        const valid = Number.isSafeInteger(eventTime) && eventTime > 0 && Number.isSafeInteger(offset) && offset >= 0 && offset <= 60 &&
+          /^[a-zA-Z0-9_-]{1,80}$/.test(token) && catalog.some(e => e.startTime === eventTime);
+        await this.setStateAsync(base + '.eventFrameResult', JSON.stringify({token,eventTime,offset,status:'loading'}), true);
+        await this.setStateAsync(base + '.requestEventFrame', '', true);
+        let result = {status:'error',error:'Invalid event or offset'};
+        if (valid) {
+          const channel = base + '.eventFrames', path = channel + '.' + eventTime + '_' + offset;
+          try {
+            await this.setObjectNotExistsAsync(channel, {type:'channel',common:{name:'Experimental event frame cache'},native:{}});
+            await this.setObjectNotExistsAsync(path, {type:'state',common:{name:'Event '+eventTime+' +'+offset+'s',type:'string',role:'text',read:true,write:false},native:{}});
+            let cached = JSON.parse('{}');
+            try { cached = JSON.parse(String((await this.getStateAsync(path))?.val || '{}')); } catch { /* damaged cache */ }
+            if (cached?.status === 'success' && typeof cached.image === 'string' && cached.image.startsWith('/9j/')) {
+              result = {status:'success',error:''};
+            } else if (cached?.status === 'error' && Number(cached.retryAt) > Date.now()) {
+              result = {status:'error',error:String(cached.error || 'Retry cooldown')};
+            } else {
+              try {
+                const image = (await this.deviceObjects[deviceId].getRecordingSnapshot(eventTime + offset)).toString('base64');
+                if (!image.startsWith('/9j/') || image.length > 6 * 1024 * 1024) throw new Error('Invalid or oversized event JPEG');
+                await this.setStateAsync(path,JSON.stringify({status:'success',image,requestedAt:eventTime+offset,updatedAt:Date.now()}),true);
+                result = {status:'success',error:''};
+              } catch (error) {
+                const message = (error instanceof Error ? error.message : String(error)).slice(0,300);
+                result = {status:'error',error:message};
+                await this.setStateAsync(path,JSON.stringify({...result,retryAt:Date.now()+900000}),true);
+              }
+            }
+          } catch (error) { result = {status:'error',error:(error instanceof Error ? error.message : String(error)).slice(0,300)}; }
+        }
+        await this.setStateAsync(base + '.eventFrameResult', JSON.stringify({token,eventTime,offset,...result}), true);
+      }
       // Persist individual JPEGs in the ioBroker state database. Only one automatic
       // download per poll; event processing and event snapshots have priority.
       const validId = (id) => /^\d{1,20}$/.test(id);
@@ -1142,7 +1183,7 @@ class Tapo extends utils.Adapter {
       const manualId = String((await this.getStateAsync(base + '.requestFaceImage'))?.val || '');
       const automatic = (await this.getStateAsync(base + '.autoFaceImages'))?.val === true;
       const isManual = validId(manualId);
-      const candidate = isManual ? manualId : automatic && !target ? ids.find(id=>index[id]?.status!=='success' && Number(index[id]?.retryAt || 0)<=Date.now()) : undefined;
+      const candidate = isManual ? manualId : automatic && !target && !seriesRaw ? ids.find(id=>index[id]?.status!=='success' && Number(index[id]?.retryAt || 0)<=Date.now()) : undefined;
       if (candidate) {
         if (isManual) {
           await this.setStateAsync(base + '.faceImageStatus','loading',true);
