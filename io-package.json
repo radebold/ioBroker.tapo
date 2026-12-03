@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.11",
+    "version": "0.6.13-beta.12",
     "news": {
       "0.6.13-beta.11": {
         "de": "Erweiterte lesende Gesichtsdatenbank-Diagnose",
@@ -306,6 +306,10 @@
         "pl": "poprawić uścisk dłoni, jeśli e- mail nie jest wprowadzany w małych przypadkach",
         "uk": "покращуйте руки, якщо e-mail не вводиться в нижній край",
         "zh-cn": "如果电子邮件没有在小写中输入, 则改善握手方式"
+      },
+      "0.6.13-beta.12": {
+        "en": "Read-only face API diagnostics based on Tapo app protocol models",
+        "de": "Lesende Gesichtsdatenbank-Diagnose anhand der Tapo-App-Protokollmodelle"
       }
     },
     "titleLang": {
