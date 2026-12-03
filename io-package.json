@@ -1,8 +1,12 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.6",
+    "version": "0.6.13-beta.7",
     "news": {
+      "0.6.13-beta.7": {
+        "de": "Alternativer Admin-Socket-Pfad",
+        "en": "Fallback Admin socket client path"
+      },
       "0.6.13-beta.6": {
         "de": "Grafische Personenverwaltung im Admin",
         "en": "Graphical face management in Admin"
