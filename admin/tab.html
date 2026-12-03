@@ -2,6 +2,7 @@
 body{font:15px system-ui,sans-serif;margin:20px;background:#f4f6f8;color:#243244}header{display:flex;flex-wrap:wrap;gap:12px;align-items:center}h1{font-size:23px;margin:0}button,select,input{font:inherit;padding:9px;border:1px solid #aab5c2;border-radius:7px;background:white;color:#243244}button{cursor:pointer}button:disabled{opacity:.5}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:18px}article{background:white;border:1px solid #d5dce4;border-radius:12px;padding:15px;min-width:0}article h2{font-size:18px;margin:0 0 8px}article small{color:#607080}article input,article select{box-sizing:border-box;width:100%;margin:8px 0}article img{width:100%;height:auto;border-radius:8px;margin-top:10px;cursor:zoom-in}dialog{max-width:95vw;max-height:95vh;padding:12px;background:#17202b;color:white;border:1px solid #667788}dialog .viewport{overflow:auto;width:85vw;height:75vh}dialog img{max-width:none;display:block;height:auto}article p{overflow-wrap:anywhere;font-size:12px}#status{padding:10px 0;white-space:pre-wrap} @media(prefers-color-scheme:dark){body{background:#17202b;color:#e4e9ef}article{background:#263342;border-color:#48576a}article small{color:#bdc8d4}}
 #activity{margin-top:12px;border:1px solid #8794a2;border-radius:9px;padding:12px}#activity summary{cursor:pointer;font-weight:600}#activity .scroll{overflow:auto;max-height:340px;margin-top:8px}#activity table{width:100%;border-collapse:collapse;font-size:13px;text-align:left;white-space:nowrap}#activity th,#activity td{padding:7px 10px;border-bottom:1px solid #8794a255}#activity th{position:sticky;top:0;background:#e8edf2;color:#243244}#activity .new{color:#16803c;font-weight:600}#activity .repeat{opacity:.75}#activityControls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:10px}#activityInfo{font-size:13px;margin:10px 0}@media(prefers-color-scheme:dark){#activity th{background:#344356;color:#e4e9ef}#activity .new{color:#75d99b}}
 #cacheBar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:8px 0;font-size:13px}#cacheBar progress{width:180px;max-width:100%;accent-color:#27894e}#cards{align-items:start;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}article.unknown{border:2px solid #d99032}article img.facePortrait{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#8593a31a;margin:0 0 10px}article img[hidden]{display:none}article .faceNote{font-size:12px;margin:6px 0}article button{margin:2px 4px 2px 0}
+#cards{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}article{padding:10px}article h2{font-size:16px;margin-bottom:6px}article img.facePortrait{max-height:180px;object-fit:contain}article .faceNote:empty,article .actionMessage:empty{display:none}article .faceNote{margin:4px 0;color:inherit;opacity:.8}article button,article select,article input{font-size:13px;padding:6px;margin:4px 0}article button{margin-right:4px}article .personDetails{margin:8px 0;border-top:1px solid #8794a255;padding-top:6px}article summary{font-size:13px;cursor:pointer}article .member{padding:8px 0;border-top:1px solid #8794a255;margin-top:6px}article .member small{display:block;overflow-wrap:anywhere}article .aliasMember img.facePortrait{max-height:110px;margin:5px 0}article .nameBox,article .assignBox{margin:4px 0}article .actionMessage{color:#d97706}article .member button{font-size:12px}
 </style></head><body><header><h1>Tapo Personenverwaltung</h1><select id="camera" aria-label="Kamera"></select><button id="sync">Personendatenbank synchronisieren</button><button id="refresh">Aktualisieren</button><button id="scan">24 Stunden abfragen</button><label><input id="unknown" type="checkbox"> Nur ohne Namen</label></header><div id="status" role="status"></div><div id="cacheBar"><label><input id="autoImages" type="checkbox" checked> Gesichtsbilder automatisch laden</label><progress id="cacheProgress" max="1" value="0"></progress><span id="cacheInfo" role="status">Bildspeicher wird gelesen …</span></div><details id="activity"><summary>Live-Erkennung &amp; Diagnose</summary><div id="activityControls"><label><input id="activityCurrent" type="checkbox" checked> Nur letzte Kameraabfrage</label><button id="activityRefresh">Jetzt aktualisieren</button><button id="activityCopy">Diagnose kopieren</button></div><div id="activityInfo" role="status">Noch keine Daten.</div><div class="scroll"><table><thead><tr><th>Ereigniszeit</th><th>Name</th><th>Face-ID</th><th>Erstmals gesehen</th><th>Zuletzt gesehen</th><th>Abfragen</th><th>Status</th></tr></thead><tbody id="activityRows"></tbody></table></div></details><main id="cards"></main><script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -78,7 +79,163 @@ async function refreshFaceCache(){
 $('autoImages').onchange=async()=>{if(!base)return;try{await write(base+'.autoFaceImages',$('autoImages').checked)}catch(e){$('cacheInfo').textContent=e.message}};
 setInterval(refreshFaceCache,5000);
 async function init(){try{const objects=await rpc('getObjects');const cameras=Object.keys(objects||{}).filter(id=>/^tapo\.\d+\.[^.]+\.faceRecognition$/.test(id));$('camera').replaceChildren();for(const id of cameras){const o=el('option',String(objects[id.slice(0,-16)]?.common?.name||id));o.value=id;$('camera').append(o)}if(!cameras.length){status('Keine Kameras mit Gesichtserkennung gefunden.');return}base=cameras.find(id=>String(objects[id.slice(0,-16)]?.common?.name)==='Nord')||cameras[0];$('camera').value=base;await render()}catch(e){status(e.message)}}
-async function render(){const b=base,g=++generation;if(!b)return;try{const [events,db,enabled,native,syncStatus]=await Promise.all([read(b+'.availableEvents'),read(b+'.faceDatabase'),read(b+'.enabled'),read(b+'.nativeFaces'),read(b+'.nativeFaceSyncStatus')]);if(g!==generation)return;const data=parse(events,[]),manual=parse(db,{}),persons=parse(native,[]),nativeMap=new Map(persons.map(p=>[String(p.face_id),p])),names={...Object.fromEntries(persons.map(p=>[String(p.face_id),p.tag==='stranger'||/^stranger(?:-|$)/i.test(String(p.name||'').trim())?'':String(p.name||'').trim()])),...manual};const groups=new Map(persons.map(p=>[String(p.face_id),[]]));for(const e of data){if(!groups.has(e.faceId))groups.set(e.faceId,[]);groups.get(e.faceId).push(e)}$('cards').replaceChildren();faceCards.clear();status(groups.size+' Face-IDs · '+data.length+' Ereignisse · Tapo-Sync: '+(syncStatus||'idle')+(enabled?'':' · Gesichtserkennung deaktiviert'));const displayName=id=>typeof names[id]==='string'&&!/^stranger(?:-|$)/i.test(names[id].trim())?names[id].trim():'';for(const [id,list] of [...groups].sort((a,b)=>Number(Boolean(displayName(a[0])))-Number(Boolean(displayName(b[0])))||displayName(a[0]).localeCompare(displayName(b[0]),'de'))){const name=displayName(id);if($('unknown').checked&&name)continue;const card=el('article'),title=el('h2',name||'Unbekannte Person'),meta=el('small','Face-ID '+id+' · '+list.length+' Ereignisse'+(nativeMap.get(id)?.tag?' · '+({family:'Familie',friend:'Freund',neighbor:'Nachbar',courier:'Lieferant',colleague:'Kollege',schoolmate:'Schulkamerad',others:'Sonstige',familiar:'Bekannt',stranger:'Unbekannt'}[nativeMap.get(id).tag]||nativeMap.get(id).tag):'')),input=el('input');if(!name)card.classList.add('unknown');input.placeholder='Name eingeben';input.value=name;input.maxLength=100;const save=el('button','Name speichern'),select=el('select');for(const e of list.sort((a,b)=>b.startTime-a.startTime)){const o=el('option',new Date(e.startTime*1000).toLocaleString('de-DE'));o.value=e.startTime;select.append(o)}const load=el('button','Ereignisbild laden'),face=el('button','Gesichtsbild laden'),msg=el('p'),img=el('img'),portrait=el('img'),faceNote=el('p');portrait.hidden=true;portrait.className='facePortrait';portrait.alt='Gesichtsbild';faceNote.className='faceNote';img.hidden=true;img.alt='Ereignisbild';const zoomImage=source=>{const d=el('dialog'),close=el('button','Schließen'),zoom=el('input'),view=el('div'),full=el('img');view.className='viewport';zoom.type='range';zoom.min=1;zoom.max=4;zoom.step=.25;zoom.value=1;zoom.setAttribute('aria-label','Vergrößerung');full.src=source.src;full.style.width='100%';zoom.oninput=()=>full.style.width=(Number(zoom.value)*100)+'%';close.onclick=()=>d.close();d.onclose=()=>d.remove();view.append(full);d.append(close,zoom,view);document.body.append(d);d.showModal()};img.onclick=()=>zoomImage(img);portrait.onclick=()=>zoomImage(portrait);save.onclick=async()=>{try{save.disabled=true;const latest=parse(await read(b+'.faceDatabase'),{});if(input.value.trim())latest[id]=input.value.trim();else delete latest[id];await write(b+'.faceDatabase',JSON.stringify(latest));title.textContent=input.value.trim()||((nativeMap.get(id)?.tag!=='stranger'&&!/^stranger(?:-|$)/i.test(String(nativeMap.get(id)?.name||'')))?nativeMap.get(id)?.name:'')||'Unbekannte Person';card.classList.toggle('unknown',title.textContent==='Unbekannte Person');msg.textContent='Zuordnung gespeichert.'}catch(e){msg.textContent=e.message}finally{save.disabled=false}};load.onclick=async()=>{if(busy)return;busy=true;load.disabled=true;img.hidden=true;const target=Number(select.value),key=b+':'+target;const show=image=>{img.src='data:image/jpeg;base64,'+image;img.hidden=false;msg.textContent='Original-Ereignisbild · zum Vergrößern anklicken';};try{if(imageCache.has(key)){show(imageCache.get(key));return}const [cachedTs,cachedStatus]=await Promise.all([read(b+'.lastImageTimestamp'),read(b+'.snapshotStatus')]);if(cachedTs===target*1000&&cachedStatus==='success'){const cached=await read(b+'.lastImage');if(typeof cached==='string'&&cached.startsWith('/9j/')){remember(key,cached);show(cached);return}}if(!await read(b+'.enabled'))throw Error('Gesichtserkennung zuerst aktivieren');msg.textContent='Bild wird geladen …';await write(b+'.requestSnapshot',target);for(let i=0;i<60;i++){await sleep(1000);const [request,state,ts,error]=await Promise.all(['requestSnapshot','snapshotStatus','lastImageTimestamp','snapshotError'].map(k=>read(b+'.'+k)));if(request===0&&state==='success'&&ts===target*1000){const image=await read(b+'.lastImage');if(typeof image==='string'&&image.startsWith('/9j/')){remember(key,image);show(image);return}}if(request===0&&state==='error')throw Error(error||'Bildabruf fehlgeschlagen')}throw Error('Bildabruf noch nicht abgeschlossen')}catch(e){msg.textContent=e.message}finally{busy=false;load.disabled=false}};load.disabled=!list.length;face.onclick=async()=>{if(busy)return;busy=true;face.disabled=true;try{if(!await read(b+'.enabled'))throw Error('Gesichtserkennung zuerst aktivieren');msg.textContent='Gesichtsbild wird geladen …';await write(b+'.requestFaceImage',String(id));for(let i=0;i<60;i++){await sleep(1000);const [pending,s,returned]=await Promise.all(['requestFaceImage','faceImageStatus','faceImageId'].map(k=>read(b+'.'+k)));if(!pending&&s==='success'&&returned===String(id)){const image=await read(b+'.faceImage');if(typeof image==='string'&&image.startsWith('/9j/')){portrait.src='data:image/jpeg;base64,'+image;portrait.hidden=false;faceNote.textContent='Gesichtsbild gespeichert';face.textContent='Gesichtsbild neu laden';msg.textContent='';return}}if(!pending&&s==='error'&&returned===String(id))throw Error((await read(b+'.faceImageError'))||'Gesichtsbild konnte nicht geladen werden')}throw Error('Zeitüberschreitung')}catch(e){msg.textContent=e.message}finally{busy=false;face.disabled=false}};faceCards.set(String(id),{img:portrait,note:faceNote,button:face,version:0});card.append(title,portrait,faceNote,meta,input,save,face,select,load,msg,img);$('cards').append(card)}await refreshFaceCache()}catch(e){status(e.message)}}
+const categoryNames={family:'Familie',friend:'Freund',neighbor:'Nachbar',courier:'Lieferant',colleague:'Kollege',schoolmate:'Schulkamerad',others:'Sonstige',familiar:'Bekannt',stranger:'Unbekannt'};
+const cleanName=value=>typeof value==='string'&&!/^stranger(?:-|$)/i.test(value.trim())?value.trim():'';
+const validId=id=>typeof id==='string'&&/^\d{1,20}$/.test(id);
+function personModel(persons,manual,data,rawLinks){
+  const nativeMap=new Map(persons.filter(p=>validId(String(p.face_id))).map(p=>[String(p.face_id),p]));
+  const nativeName=id=>{const p=nativeMap.get(id);return p?.tag==='stranger'?'':cleanName(p?.name)};
+  const ownName=id=>Object.prototype.hasOwnProperty.call(manual,id)?cleanName(manual[id]):nativeName(id);
+  const links=Object.fromEntries(Object.entries(rawLinks||{}).filter(([id,target])=>validId(id)&&validId(target)&&id!==target));
+  const root=id=>{let current=id;const seen=new Set();while(links[current]){if(seen.has(current))return id;seen.add(current);current=links[current]}return current};
+  const ids=new Set([...nativeMap.keys(),...data.map(e=>String(e.faceId)),...Object.keys(manual),...Object.keys(links),...Object.values(links)].filter(validId));
+  const groups=new Map();
+  for(const id of ids){const primary=root(id);if(!groups.has(primary))groups.set(primary,{id:primary,name:ownName(primary),ids:[],events:[]});groups.get(primary).ids.push(id)}
+  for(const e of data){const group=groups.get(root(String(e.faceId)));if(group)group.events.push(e)}
+  for(const group of groups.values())group.ids.sort((a,b)=>a===group.id?-1:b===group.id?1:a.localeCompare(b));
+  const ordered=[...groups.values()].sort((a,b)=>Number(Boolean(a.name))-Number(Boolean(b.name))||a.name.localeCompare(b.name,'de')||a.id.localeCompare(b.id));
+  return {nativeMap,nativeName,ownName,links,root,ids,groups:ordered};
+}
+function zoomImage(source){
+  if(!source.src)return;
+  const d=el('dialog'),close=el('button','Schließen'),zoom=el('input'),view=el('div'),full=el('img');
+  view.className='viewport';zoom.type='range';zoom.min=1;zoom.max=4;zoom.step=.25;zoom.value=1;zoom.setAttribute('aria-label','Vergrößerung');
+  full.src=source.src;full.style.width='100%';zoom.oninput=()=>full.style.width=(Number(zoom.value)*100)+'%';close.onclick=()=>d.close();d.onclose=()=>d.remove();view.append(full);d.append(close,zoom,view);document.body.append(d);d.showModal();
+}
+async function saveLocalName(b,id,value){
+  const latest=parse(await read(b+'.faceDatabase'),{});
+  if(!latest||typeof latest!=='object'||Array.isArray(latest))throw Error('Ungültige lokale Namensdatenbank');
+  const name=cleanName(value);
+  if(value.trim()&&!name)throw Error('Bitte einen eigenen Namen eingeben');
+  if(name)latest[id]=name;else delete latest[id];
+  await write(b+'.faceDatabase',JSON.stringify(latest));
+  const saved=parse(await read(b+'.faceDatabase'),{});
+  if(name? saved[id]!==name : Object.prototype.hasOwnProperty.call(saved,id))throw Error('Name konnte nicht bestätigt werden');
+}
+async function changeLink(b,id,target){
+  const raw=await read(b+'.faceLinks');
+  if(typeof raw!=='string'||!raw)throw Error('Personenzuordnung wird noch initialisiert. Bitte synchronisieren.');
+  const latest=JSON.parse(raw);
+  if(!latest||typeof latest!=='object'||Array.isArray(latest))throw Error('Ungültige Personenzuordnung');
+  if(target){
+    if(!validId(id)||!validId(target)||id===target||latest[target]||Object.values(latest).includes(id))throw Error('Zuordnung nicht möglich. Bitte Ansicht aktualisieren.');
+    latest[id]=target;
+  }else{
+    // Detach just this ID; keep any dependent aliases attached to their current root.
+    if(!latest[id])throw Error('Zuordnung wurde bereits getrennt');
+    const parent=latest[id];
+    for(const child of Object.keys(latest))if(latest[child]===id)latest[child]=parent;
+    delete latest[id];
+  }
+  await write(b+'.faceLinks',JSON.stringify(latest));
+  const saved=parse(await read(b+'.faceLinks'),{});
+  if(target?saved[id]!==target:Object.prototype.hasOwnProperty.call(saved,id))throw Error('Zuordnung konnte nicht bestätigt werden');
+}
+function createFacePortrait(b,id){
+  const portrait=el('img'),note=el('p'),button=el('button','Gesichtsbild laden');
+  portrait.hidden=true;portrait.className='facePortrait';portrait.alt='Gesichtsbild';portrait.onclick=()=>zoomImage(portrait);
+  note.className='faceNote';
+  button.onclick=async()=>{
+    if(busy)return;busy=true;button.disabled=true;
+    try{
+      if(!await read(b+'.enabled'))throw Error('Gesichtserkennung zuerst aktivieren');
+      note.textContent='Gesichtsbild wird geladen …';await write(b+'.requestFaceImage',id);
+      for(let i=0;i<60;i++){
+        await sleep(1000);
+        const [pending,s,returned]=await Promise.all(['requestFaceImage','faceImageStatus','faceImageId'].map(k=>read(b+'.'+k)));
+        if(!pending&&s==='success'&&returned===id){
+          const image=await read(b+'.faceImage');
+          if(typeof image==='string'&&image.startsWith('/9j/')){portrait.src='data:image/jpeg;base64,'+image;portrait.hidden=false;note.textContent='Gesichtsbild gespeichert';button.textContent='Gesichtsbild neu laden';return}
+        }
+        if(!pending&&s==='error'&&returned===id)throw Error((await read(b+'.faceImageError'))||'Gesichtsbild konnte nicht geladen werden');
+      }
+      throw Error('Zeitüberschreitung');
+    }catch(e){note.textContent='Bildabruf fehlgeschlagen';note.title=e.message}finally{busy=false;button.disabled=false}
+  };
+  faceCards.set(id,{img:portrait,note,button,version:0});
+  return {portrait,note,button};
+}
+function eventControls(b,group){
+  const wrap=el('div'),select=el('select'),load=el('button','Ereignisbild laden'),msg=el('p'),img=el('img');
+  img.hidden=true;img.alt='Ereignisbild';img.onclick=()=>zoomImage(img);
+  const recordings=[...new Set(group.events.map(e=>Number(e.startTime)).filter(t=>Number.isSafeInteger(t)&&t>0))].sort((a,b)=>b-a);
+  for(const t of recordings){const o=el('option',formatTime(t*1000));o.value=String(t);select.append(o)}
+  if(!recordings.length){wrap.append(el('small','Keine Ereignisse gespeichert'));return wrap}
+  load.onclick=async()=>{
+    if(busy)return;busy=true;load.disabled=true;img.hidden=true;
+    const target=Number(select.value),key=b+':'+target;
+    const show=image=>{img.src='data:image/jpeg;base64,'+image;img.hidden=false;msg.textContent='Original-Ereignisbild · zum Vergrößern anklicken'};
+    try{
+      if(imageCache.has(key)){show(imageCache.get(key));return}
+      const [cachedTs,cachedStatus]=await Promise.all([read(b+'.lastImageTimestamp'),read(b+'.snapshotStatus')]);
+      if(cachedTs===target*1000&&cachedStatus==='success'){const cached=await read(b+'.lastImage');if(typeof cached==='string'&&cached.startsWith('/9j/')){remember(key,cached);show(cached);return}}
+      if(!await read(b+'.enabled'))throw Error('Gesichtserkennung zuerst aktivieren');
+      msg.textContent='Bild wird geladen …';await write(b+'.requestSnapshot',target);
+      for(let i=0;i<60;i++){
+        await sleep(1000);
+        const [request,state,ts,error]=await Promise.all(['requestSnapshot','snapshotStatus','lastImageTimestamp','snapshotError'].map(k=>read(b+'.'+k)));
+        if(request===0&&state==='success'&&ts===target*1000){const image=await read(b+'.lastImage');if(typeof image==='string'&&image.startsWith('/9j/')){remember(key,image);show(image);return}}
+        if(request===0&&state==='error')throw Error(error||'Bildabruf fehlgeschlagen');
+      }
+      throw Error('Bildabruf noch nicht abgeschlossen');
+    }catch(e){msg.textContent=e.message}finally{busy=false;load.disabled=false}
+  };
+  wrap.append(select,load,msg,img);return wrap;
+}
+async function render(){
+  const b=base,g=++generation;if(!b)return;
+  try{
+    const [events,db,enabled,native,syncStatus,rawLinks]=await Promise.all(['availableEvents','faceDatabase','enabled','nativeFaces','nativeFaceSyncStatus','faceLinks'].map(k=>read(b+'.'+k)));
+    if(g!==generation)return;
+    const data=parse(events,[]),manual=parse(db,{}),persons=parse(native,[]),ready=typeof rawLinks==='string'&&rawLinks!=='';
+    const model=personModel(persons,manual,data,parse(rawLinks,{}));
+    $('cards').replaceChildren();faceCards.clear();
+    status(model.groups.length+' Personengruppen · '+model.ids.size+' Face-IDs · '+data.length+' Face-Treffer · Tapo-Sync: '+(syncStatus||'idle')+(enabled?'':' · Gesichtserkennung deaktiviert')+(ready?'':' · Zuordnungen werden initialisiert'));
+    for(const group of model.groups){
+      const id=group.id,name=group.name;
+      if($('unknown').checked&&name)continue;
+      const card=el('article'),title=el('h2',name||'Unbekannte Person');
+      if(!name)card.classList.add('unknown');
+      const nativePerson=model.nativeMap.get(id),category=categoryNames[nativePerson?.tag]||nativePerson?.tag||'';
+      const count=new Set(group.events.map(e=>e.startTime)).size;
+      const meta=el('small',group.ids.length+' Face-ID'+(group.ids.length===1?'':'s')+' · '+count+' Aufnahme'+(count===1?'':'n')+(category?' · '+category:''));
+      const main=createFacePortrait(b,id),msg=el('p');msg.className='actionMessage';
+      const management=el('details'),summary=el('summary','Person verwalten · '+group.ids.length+' Face-ID'+(group.ids.length===1?'':'s'));
+      management.className='personDetails';management.append(summary);
+      const input=el('input'),save=el('button','Name speichern');
+      input.value=name;input.placeholder='Neuen Namen eingeben';input.maxLength=100;input.setAttribute('aria-label','Lokaler Personenname');
+      const action=async(fn,button)=>{
+        if(busy)return;busy=true;button.disabled=true;
+        try{await fn();if(base===b){await render();status($('status').textContent+' · Zuordnung gespeichert')}}
+        catch(e){msg.textContent=e.message}finally{busy=false;button.disabled=false}
+      };
+      save.onclick=()=>action(()=>saveLocalName(b,id,input.value),save);
+      const nameBox=el('div');nameBox.className='nameBox';nameBox.append(input,save);
+      if(name)management.append(nameBox);else card.append(title,main.portrait,meta,main.note,nameBox);
+      const targets=model.groups.filter(p=>p.id!==id&&p.name);
+      if(group.ids.length===1&&targets.length){
+        const select=el('select'),empty=el('option','Bestehender Person zuordnen …'),assign=el('button','Zuordnen');
+        empty.value='';select.append(empty);select.setAttribute('aria-label','Bestehende Person');
+        for(const target of targets){const o=el('option',target.name+' · '+target.id);o.value=target.id;select.append(o)}
+        assign.disabled=true;select.disabled=!ready;select.onchange=()=>assign.disabled=!ready||!select.value;
+        assign.onclick=()=>action(()=>changeLink(b,id,select.value),assign);
+        const assignBox=el('div');assignBox.className='assignBox';assignBox.append(select,assign);
+        (name?management:card).append(assignBox);
+      }
+      const primaryInfo=el('small','Haupt-ID: '+id+' · '+(model.nativeName(id)?'Tapo':Object.prototype.hasOwnProperty.call(manual,id)?'Lokal':'Nicht zugeordnet'));
+      const primaryRow=el('div');primaryRow.className='member';primaryRow.append(primaryInfo,main.button);management.append(primaryRow);
+      for(const member of group.ids.filter(v=>v!==id)){
+        const sub=createFacePortrait(b,member),row=el('div'),detach=el('button','Zuordnung trennen');
+        row.className='member aliasMember';detach.disabled=!ready;
+        detach.onclick=()=>{if(confirm('Face-ID '+member+' von '+(name||id)+' trennen? Der frühere lokale Name bleibt erhalten.'))action(()=>changeLink(b,member,''),detach)};
+        row.append(el('small','Weitere Face-ID: '+member+' · lokal zugeordnet'),sub.portrait,sub.note,sub.button,detach);management.append(row);
+      }
+      if(name)card.append(title,main.portrait,meta,main.note);
+      card.append(management,eventControls(b,group),msg);$('cards').append(card);
+    }
+    await refreshFaceCache();
+  }catch(e){if(g===generation)status(e.message)}
+}
 $('camera').onchange=()=>{base=$('camera').value;activityData=null;drawActivity();refreshActivity();render()};$('refresh').onclick=render;$('sync').onclick=async()=>{if(busy||!base)return;const b=base;busy=true;$('sync').disabled=true;try{if(!await read(b+'.enabled'))throw Error('Gesichtserkennung zuerst aktivieren');await write(b+'.requestNativeFaceSync',true);status('Personendatenbank wird synchronisiert …');for(let i=0;i<60;i++){await sleep(1000);const [pending,s]=await Promise.all([read(b+'.requestNativeFaceSync'),read(b+'.nativeFaceSyncStatus')]);if(!pending&&s!=='loading'){await render();return}}throw Error('Synchronisierung noch nicht abgeschlossen')}catch(e){status(e.message)}finally{busy=false;$('sync').disabled=false}};$('unknown').onchange=render;$('scan').onclick=async()=>{if(busy||!base)return;const b=base;busy=true;$('scan').disabled=true;try{if(!await read(b+'.enabled'))throw Error('Gesichtserkennung zuerst aktivieren');await write(b+'.requestHistory',true);status('Historische Abfrage läuft …');for(let i=0;i<180;i++){await sleep(2000);const [pending,s]=await Promise.all([read(b+'.requestHistory'),read(b+'.historyStatus')]);if(!pending&&s!=='loading'){await render();status('Historische Abfrage: '+s+' · '+$('status').textContent);return}}throw Error('Abfrage läuft möglicherweise noch. Bitte später aktualisieren.')}catch(e){status(e.message)}finally{busy=false;$('scan').disabled=false}};
 if(socket){socket.on('connect',init);socket.on('connect_error',()=>status('Keine Verbindung zum ioBroker Admin'));if(socket.connected)init()}else status('Admin-Socket nicht verfügbar. io='+typeof window.io+'; io.connect='+typeof window.io?.connect+'; Pfad='+location.pathname);
 </script></body></html>
