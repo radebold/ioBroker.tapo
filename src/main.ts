@@ -955,6 +955,7 @@ class Tapo extends utils.Adapter {
         ['requestHistory', 'boolean', true, false],
         ['availableEvents', 'string', false, '[]'],
         ['historyStatus', 'string', false, 'idle'],
+        ['historyDiagnostics', 'string', false, ''],
         ['lastImageFaceIds', 'string', false, '[]'],
         ['lastImagePreview', 'string', false, ''],
         ['snapshotRequestedTimestamp', 'number', false, 0],
@@ -972,6 +973,10 @@ class Tapo extends utils.Adapter {
       const history = JSON.parse(String((await this.getStateAsync(base + '.history'))?.val ?? '[]')) as FaceEvent[];
       if (!Array.isArray(history)) throw new Error('Invalid face history');
       const seen = new Set(history.map(e => e.key));
+      const savedImage = (await this.getStateAsync(base + '.lastImage'))?.val;
+      if (typeof savedImage === 'string' && savedImage && !(await this.getStateAsync(base + '.lastImagePreview'))?.val) {
+        await this.setStateAsync(base + '.lastImagePreview', '<img alt="Tapo event image" style="max-width:100%;height:auto" src="data:image/jpeg;base64,' + savedImage + '">', true);
+      }
       if ((await this.getStateAsync(base + '.enabled'))?.ack === false) await this.setStateAsync(base + '.enabled', true, true);
       let available = normalizeFaceEvents(deviceId, events);
       if ((await this.getStateAsync(base + '.requestHistory'))?.val === true) {
@@ -979,10 +984,16 @@ class Tapo extends utils.Adapter {
         await this.setStateAsync(base + '.historyStatus', 'loading', true);
         try {
           const end = Math.floor(Date.now() / 1000);
-          const older = await this.deviceObjects[deviceId].getDetectionEvents(end - 86400, end);
-          available = normalizeFaceEvents(deviceId, older);
-          await this.setStateAsync(base + '.availableEvents', JSON.stringify(available), true);
-          await this.setStateAsync(base + '.historyStatus', 'success', true);
+          const windows = [];
+          for (let offset = 0; offset < 86400; offset += 3600) {
+            const older = await this.deviceObjects[deviceId].getDetectionEvents(end - offset - 3600, end - offset);
+            const raw = Array.isArray(older) ? older : [];
+            const faces = normalizeFaceEvents(deviceId, raw);
+            available.push(...faces);
+            windows.push({ start: end - offset - 3600, raw: raw.length, faces: faces.length, alarmTypes: [...new Set(raw.map(e => e.alarm_type))], saturated: raw.length >= 10 });
+            await this.setStateAsync(base + '.historyDiagnostics', JSON.stringify(windows), true);
+          }
+          await this.setStateAsync(base + '.historyStatus', available.length ? 'success' : 'empty', true);
         } catch (error) {
           await this.setStateAsync(base + '.historyStatus', 'error: ' + (error instanceof Error ? error.message : String(error)), true);
         }
