@@ -1080,6 +1080,14 @@ class TAPOCamera extends import_onvifCamera.OnvifCamera {
     if (!(ops == null ? void 0 : ops.length)) return null;
     return (_e = (_d = (_c = (_b = ops[0]) == null ? void 0 : _b.result) == null ? void 0 : _c.msg_alarm) == null ? void 0 : _d.chn1_msg_alarm_info) != null ? _e : null;
   }
+  async getRecordingSnapshot(startTime) {
+    const response = await this.apiRequest({method: 'multipleRequest', params: {requests: [{method: 'getUserID', params: {system: {get_user_id: 'null'}}}]}});
+    const result = response?.result?.responses?.[0]?.result;
+    const clientId = result?.user_id ?? result?.system?.user_id ?? result?.system?.get_user_id?.user_id;
+    if (clientId == null) throw new Error('Camera did not return media user ID');
+    return require('./recordingSnapshot').recordingSnapshot(this.config.ipAddress, this.config.password, clientId, startTime);
+  }
+
   async getDetectionEvents(startTime, endTime) {
     var _a, _b, _c, _d, _e, _f;
     const now = Math.floor(Date.now() / 1e3);
