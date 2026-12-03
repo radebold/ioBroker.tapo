@@ -1080,12 +1080,20 @@ class TAPOCamera extends import_onvifCamera.OnvifCamera {
     if (!(ops == null ? void 0 : ops.length)) return null;
     return (_e = (_d = (_c = (_b = ops[0]) == null ? void 0 : _b.result) == null ? void 0 : _c.msg_alarm) == null ? void 0 : _d.chn1_msg_alarm_info) != null ? _e : null;
   }
-  async getRecordingSnapshot(startTime) {
+  async getRecordingSnapshot(startTime, faceId = '') {
     const response = await this.apiRequest({method: 'multipleRequest', params: {requests: [{method: 'getUserID', params: {system: {get_user_id: 'null'}}}]}});
     const result = response?.result?.responses?.[0]?.result;
     const clientId = result?.user_id ?? result?.system?.user_id ?? result?.system?.get_user_id?.user_id;
     if (clientId == null) throw new Error('Camera did not return media user ID');
-    return require('./recordingSnapshot').recordingSnapshot(this.config.ipAddress, this.config.password, clientId, startTime);
+    return require('./recordingSnapshot').recordingSnapshot(this.config.ipAddress, this.config.password, clientId, startTime, false, faceId);
+  }
+
+  async getNativeFaces() {
+    const response = await this.apiRequest({method:'multipleRequest',params:{requests:[{method:'searchFacesInfo',params:{face_detection:{search_faces_info:{update_time:0,strategy:'reject',face_id:[],tag:[]}}}}]}});
+    const entry = response?.result?.responses?.[0];
+    const result = entry?.result?.face_detection?.search_faces_info_result;
+    if (entry?.error_code !== 0 || !Array.isArray(result?.faces_infos) || Number(result.total_num) !== result.faces_infos.length) throw new Error('Incomplete native face database response');
+    return result.faces_infos;
   }
 
   async probeFaceApi() {
