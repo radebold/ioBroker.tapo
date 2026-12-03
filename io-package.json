@@ -1,8 +1,12 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.12",
+    "version": "0.6.13",
     "news": {
+      "0.6.13": {
+        "en": "Fork: opt-in camera face event processing and local name mapping",
+        "de": "Fork: aktivierbare Gesichtsereignisse und lokale Namenszuordnung"
+      },
       "0.6.12": {
         "en": "Fix intermittent 'Expected double-quoted property name in JSON' on KLAP/TPAP devices: requests per device are now serialized, so rapid commands (or a poll racing a command) no longer corrupt the AES sequence and garble the decrypted response",
         "de": "Fix für sporadisches 'Expected double-quoted property name in JSON' bei KLAP/TPAP-Geräten: Anfragen pro Gerät werden jetzt serialisiert, sodass schnelle Befehle (oder ein Poll gleichzeitig mit einem Befehl) die AES-Sequenz nicht mehr verfälschen und die entschlüsselte Antwort nicht mehr zerstören",
