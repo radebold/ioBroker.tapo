@@ -15,13 +15,27 @@ function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false
     const boundary = '--client-stream-boundary--';
     let buffer = Buffer.alloc(0), phase = 0, done = false, hashed, key, iv, deviceBoundary, part, session;
     const seq = crypto.randomInt(1000,32768);
+    // Face-only experiment: acknowledge every sequenced part, including the initial JSON response.
+    const windowSize = faceId ? 1 : 50;
+    let receivedBytes = 0, afterResponseBytes = 0, faceResponseSeen = false;
+    const acknowledged = new Set();
     let jpeg = Buffer.alloc(0), jpegParts = 0, diagnostic = '';
     const trace = [];
     const note = value => { if(faceId && trace.length < 24) trace.push(String(value).slice(0,300)); };
     const timer = setTimeout(() => finish(new Error('Media snapshot timeout'+(diagnostic?' ('+diagnostic+')':''))), 12000);
     function finish(error, image) {
       if (done) return; done = true; clearTimeout(timer); socket.destroy();
-      if (error) reject(faceId ? new Error(error.message + ' | phase=' + phase + ' | ' + trace.join(' ; ')) : error); else resolve(image);
+      if (error) reject(faceId ? new Error(error.message + ' | phase=' + phase + ' | rx='+receivedBytes+' | rxAfterResponse='+afterResponseBytes+' | buffered='+buffer.length+' | ' + trace.join(' ; ')) : error); else resolve(image);
+    }
+    // Flow control modeled on pytapo/media_stream/session.py (0af82b17044b416498bc9f4c4a0199e757adf659).
+    function acknowledge(sequence, sid) {
+      if (!faceId || !Number.isSafeInteger(sequence) || sequence < 0 || sequence % windowSize !== 0 || !/^\d{1,20}$/.test(String(sid || ''))) return;
+      const key = String(sid) + ':' + sequence;
+      if (acknowledged.has(key)) return;
+      acknowledged.add(key);
+      const body = JSON.stringify({type:'notification',params:{event_type:'stream_sequence'}});
+      socket.write('--'+boundary+'\r\nX-Session-Id: '+sid+'\r\nX-Data-Received: '+sequence+'\r\nContent-Length: '+Buffer.byteLength(body)+'\r\n\r\n'+body+'\r\n');
+      note('ACK sequence='+sequence);
     }
     function send(auth) {
       socket.write('POST /stream HTTP/1.1\r\nContent-Type: multipart/mixed;boundary='+boundary+'\r\nConnection: keep-alive\r\nContent-Length: -1\r\n'+(auth?'Authorization: '+auth+'\r\n':'')+'\r\n');
@@ -31,6 +45,8 @@ function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false
     socket.on('close', () => finish(new Error('Media connection closed before JPEG')));
     socket.on('data', chunk => {
       if(done) return;
+      receivedBytes += chunk.length;
+      if(faceResponseSeen) afterResponseBytes += chunk.length;
       try {
         buffer = Buffer.concat([buffer,chunk]);
         if(buffer.length > 8*1024*1024) throw new Error('Media buffer limit exceeded');
@@ -57,7 +73,7 @@ function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false
               iv=crypto.createHash('md5').update(a.username+':'+a.nonce).digest();
               deviceBoundary=Buffer.from(fields(h['content-type']).boundary||'--device-stream-boundary--');
               const payload=JSON.stringify({type:'request',seq,params:faceId?{method:'get',image:{type:'get_face',face_id:[String(faceId)]}}:{download:{client_id:clientId,channels:[0],media_type:2,start_time:String(startTime),player_id:crypto.randomUUID()},method:'get'}});
-              socket.write('--'+boundary+'\r\nContent-Type: application/json\r\nContent-Length: '+Buffer.byteLength(payload)+'\r\nX-Data-Window-Size: 50\r\n\r\n'+payload+'\r\n');
+              socket.write('--'+boundary+'\r\nContent-Type: application/json\r\nContent-Length: '+Buffer.byteLength(payload)+'\r\nX-Data-Window-Size: '+windowSize+'\r\n\r\n'+payload+'\r\n');
               note('get_face request sent');
               phase=2;
             }
@@ -74,7 +90,7 @@ function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false
             let data=buffer.subarray(0,n);buffer=buffer.subarray(n);
             const h=part;part=undefined;
             const mime=String(h['content-type']||'').split(';')[0].trim().toLowerCase();
-            note('part '+mime.replace(/[^a-z0-9/+.\-]/g,'')+' bytes='+n+' encrypted='+String(h['x-if-encrypt']==='1'));
+            note('part '+mime.replace(/[^a-z0-9/+.\-]/g,'')+' bytes='+n+' encrypted='+String(h['x-if-encrypt']==='1')+' dataSeq='+(/^[0-9]+$/.test(String(h['x-data-sequence']||''))?h['x-data-sequence']:'none'));
             if(h['x-if-encrypt']==='1'){
               const d=crypto.createDecipheriv('aes-128-cbc',key,iv);data=Buffer.concat([d.update(data),d.final()]);
             }
@@ -82,14 +98,17 @@ function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false
               const j=JSON.parse(data.toString());
               if(faceId){
                 const p=j.params||j.result||{};
-                const safe={seqMatches:j.seq===seq,keys:Object.keys(p).slice(0,20),error_code:typeof p.error_code==='number'?p.error_code:undefined,processed_len:typeof p.processed_len==='number'?p.processed_len:undefined,face_status:Array.isArray(p.face_status)?p.face_status.slice(0,8).map(v=>String(v).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,40)):undefined,hasSession:p.session_id!=null};
+                const safe={seqMatches:j.seq===seq,keys:Object.keys(p).slice(0,20),error_code:typeof p.error_code==='number'?p.error_code:undefined,processed_len:p.processed_len===null?null:typeof p.processed_len==='number'?p.processed_len:typeof p.processed_len==='string'&&/^\d{1,15}$/.test(p.processed_len)?p.processed_len:undefined,processed_len_type:typeof p.processed_len,face_status:Array.isArray(p.face_status)?p.face_status.slice(0,8).map(v=>String(v).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,40)):undefined,hasSession:p.session_id!=null};
                 note('JSON '+JSON.stringify(safe));
               }
               if(j.seq===seq&&j.params?.session_id!=null)session=String(j.params.session_id);
               if(j.seq===seq&&j.params?.error_code)throw new Error('Media request error '+j.params.error_code);
+              if(faceId && j.seq===seq && j.params?.error_code===0 && session){faceResponseSeen=true;afterResponseBytes+=buffer.length;acknowledge(Number(j.seq),session);}
+              else if(faceId && session && h['x-data-sequence']!==undefined && (!h['x-session-id']||h['x-session-id']===session))acknowledge(Number(h['x-data-sequence']),session);
               if(j.params?.event_type==='stream_status'&&j.params?.status==='finished')throw new Error('No complete stored JPEG ('+diagnostic+')');
             } else if(h['content-type']?.startsWith('image/jpeg') || (faceId && mime==='application/octet-stream' && (jpeg.length>0 || data.indexOf(Buffer.from([255,216]))>=0))){
               if(session && h['x-session-id'] && h['x-session-id']!==session)continue;
+              if(faceId && session && h['x-data-sequence']!==undefined)acknowledge(Number(h['x-data-sequence']),session);
               jpegParts++;
               if(jpeg.length+data.length>4*1024*1024)throw new Error('JPEG size limit exceeded');
               jpeg=Buffer.concat([jpeg,data]);
