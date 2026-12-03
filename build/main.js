@@ -921,6 +921,9 @@ class Tapo extends utils.Adapter {
         ['snapshotError', 'string', false, ''],
         ['requestSnapshot', 'number', true, 0],
         ['requestHistory', 'boolean', true, false],
+        ['requestFaceApiProbe', 'boolean', true, false],
+        ['faceApiProbeStatus', 'string', false, 'idle'],
+        ['faceApiProbeResult', 'string', false, '[]'],
         ['availableEvents', 'string', false, '[]'],
         ['historyStatus', 'string', false, 'idle'],
         ['historyDiagnostics', 'string', false, ''],
@@ -936,6 +939,17 @@ class Tapo extends utils.Adapter {
         if (!(await this.getStateAsync(id))) await this.setStateAsync(id, initial, true);
       }
       if ((await this.getStateAsync(base + '.enabled'))?.val !== true) return;
+      if ((await this.getStateAsync(base + '.requestFaceApiProbe'))?.val === true) {
+        await this.setStateAsync(base + '.requestFaceApiProbe', false, true);
+        await this.setStateAsync(base + '.faceApiProbeStatus', 'loading', true);
+        try {
+          const result = await this.deviceObjects[deviceId].probeFaceApi();
+          await this.setStateAsync(base + '.faceApiProbeResult', JSON.stringify(result), true);
+          await this.setStateAsync(base + '.faceApiProbeStatus', 'complete', true);
+        } catch (error) {
+          await this.setStateAsync(base + '.faceApiProbeStatus', 'error', true);
+        }
+      }
       const database = JSON.parse(String((await this.getStateAsync(base + '.faceDatabase'))?.val ?? '{}'));
       if (!database || typeof database !== 'object' || Array.isArray(database)) throw new Error('faceDatabase must be a JSON object');
       const history = JSON.parse(String((await this.getStateAsync(base + '.history'))?.val ?? '[]'));
