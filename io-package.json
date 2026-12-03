@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.17",
+    "version": "0.6.13-beta.18",
     "news": {
       "0.6.13-beta.11": {
         "de": "Erweiterte lesende Gesichtsdatenbank-Diagnose",
@@ -330,6 +330,10 @@
       "0.6.13-beta.17": {
         "de": "Gesichtsbildtransfer mit Tapo-spezifischem ack_receive und image_ended",
         "en": "Face image transfer using Tapo-specific ack_receive and image_ended"
+      },
+      "0.6.13-beta.18": {
+        "de": "Automatischer dauerhafter Gesichtsbildspeicher mit Fortschritt und Unbekannt-Filter",
+        "en": "Automatic persistent face image cache with progress and unknown face filtering"
       }
     },
     "titleLang": {
