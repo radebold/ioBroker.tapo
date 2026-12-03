@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.12",
+    "version": "0.6.13-beta.13",
     "news": {
       "0.6.13-beta.11": {
         "de": "Erweiterte lesende Gesichtsdatenbank-Diagnose",
@@ -310,6 +310,10 @@
       "0.6.13-beta.12": {
         "en": "Read-only face API diagnostics based on Tapo app protocol models",
         "de": "Lesende Gesichtsdatenbank-Diagnose anhand der Tapo-App-Protokollmodelle"
+      },
+      "0.6.13-beta.13": {
+        "de": "Native Personendatenbank synchronisieren und experimentelle Gesichtsbilder",
+        "en": "Native face database sync and experimental face images"
       }
     },
     "titleLang": {
