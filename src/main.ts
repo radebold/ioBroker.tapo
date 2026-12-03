@@ -947,6 +947,9 @@ class Tapo extends utils.Adapter {
         ['faceImageId', 'string', false, ''],
         ['faceImageStatus', 'string', false, 'idle'],
         ['faceImageError', 'string', false, ''],
+        ['autoFaceImages', 'boolean', true, true],
+        ['faceImageCacheIndex', 'string', false, '{}'],
+        ['faceImageCacheProgress', 'string', false, '{}'],
         ['lastFaceId', 'string', false, ''],
         ['lastName', 'string', false, ''],
         ['lastTimestamp', 'number', false, 0],
@@ -1007,22 +1010,7 @@ class Tapo extends utils.Adapter {
         }
       }
       const nativeFaces = JSON.parse(String((await this.getStateAsync(base + '.nativeFaces'))?.val || '[]'));
-      const nativeNames = Object.fromEntries(nativeFaces.filter((f: any) => typeof f.name === 'string' && f.name.trim() && (typeof f.face_id === 'string' || Number.isSafeInteger(f.face_id))).map((f: any) => [String(f.face_id), f.name.trim()]));
-      const faceImageRequest = String((await this.getStateAsync(base + '.requestFaceImage'))?.val || '');
-      if (/^\d{1,20}$/.test(faceImageRequest)) {
-        await this.setStateAsync(base + '.faceImageStatus', 'loading', true);
-        await this.setStateAsync(base + '.faceImageError', '', true);
-        await this.setStateAsync(base + '.requestFaceImage', '', true);
-        try {
-          const image = await this.deviceObjects[deviceId].getRecordingSnapshot(0, faceImageRequest);
-          await this.setStateAsync(base + '.faceImage', image.toString('base64'), true);
-          await this.setStateAsync(base + '.faceImageId', faceImageRequest, true);
-          await this.setStateAsync(base + '.faceImageStatus', 'success', true);
-        } catch (error) {
-          await this.setStateAsync(base + '.faceImageError', (error instanceof Error ? error.message : 'Face image request failed').slice(0,4000), true);
-          await this.setStateAsync(base + '.faceImageStatus', 'error', true);
-        }
-      }
+      const nativeNames = Object.fromEntries(nativeFaces.filter((f: any) => typeof f.name === 'string' && f.name.trim() && f.tag !== 'stranger' && !/^stranger(?:-|$)/i.test(f.name.trim()) && (typeof f.face_id === 'string' || Number.isSafeInteger(f.face_id))).map((f: any) => [String(f.face_id), f.name.trim()]));
       const database = JSON.parse(String((await this.getStateAsync(base + '.faceDatabase'))?.val ?? '{}'));
       if (!database || typeof database !== 'object' || Array.isArray(database)) throw new Error('faceDatabase must be a JSON object');
       const history = JSON.parse(String((await this.getStateAsync(base + '.history'))?.val ?? '[]')) as FaceEvent[];
@@ -1046,7 +1034,7 @@ class Tapo extends utils.Adapter {
       for (const event of available) {
         const old = activity.get(event.key);
         const entry = Object.prototype.hasOwnProperty.call(database, event.faceId) ? database[event.faceId] : nativeNames[event.faceId];
-        const name = typeof entry === 'string' ? entry.trim() : '';
+        const name = typeof entry === 'string' && !/^stranger(?:-|$)/i.test(entry.trim()) ? entry.trim() : '';
         const row = { ...event, name, firstSeen: old?.firstSeen || pollAt, lastSeen: pollAt, polls: (Number(old?.polls) || 0) + 1 };
         activity.set(event.key, row);
         current.push({ ...row, repeated: Boolean(old), alreadyProcessed: seen.has(event.key) });
@@ -1081,7 +1069,7 @@ class Tapo extends utils.Adapter {
       let count = Number((await this.getStateAsync(base + '.eventCount'))?.val ?? 0);
       for (const event of fresh) {
         const entry = Object.prototype.hasOwnProperty.call(database, event.faceId) ? database[event.faceId] : nativeNames[event.faceId];
-        const name = typeof entry === 'string' ? entry.trim() : '';
+        const name = typeof entry === 'string' && !/^stranger(?:-|$)/i.test(entry.trim()) ? entry.trim() : '';
         await this.setStateAsync(base + '.lastFaceId', event.faceId, true);
         await this.setStateAsync(base + '.lastName', name || 'Unknown', true);
         await this.setStateAsync(base + '.known', Boolean(name), true);
@@ -1113,6 +1101,67 @@ class Tapo extends utils.Adapter {
           await this.setStateAsync(base + '.snapshotStatus', 'error', true);
         }
       }
+      // Persist individual JPEGs in the ioBroker state database. Only one automatic
+      // download per poll; event processing and event snapshots have priority.
+      const validId = (id: string) => /^\d{1,20}$/.test(id);
+      const validJpeg = (image: unknown) => typeof image === 'string' && image.startsWith('/9j/') && image.length <= 6 * 1024 * 1024;
+      let index: Record<string, any> = {};
+      try {
+        const parsed = JSON.parse(String((await this.getStateAsync(base + '.faceImageCacheIndex'))?.val || '{}'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) index = parsed;
+      } catch { /* recover a damaged index */ }
+      const storeImage = async (id: string, image: string) => {
+        if (!validId(id) || !validJpeg(image)) throw new Error('Invalid or oversized face JPEG');
+        await this.setObjectNotExistsAsync(base + '.faceImages', {type:'channel',common:{name:'Cached face images'},native:{}});
+        const path = base + '.faceImages.' + id;
+        await this.setObjectNotExistsAsync(path, {type:'state',common:{name:'Face image '+id,type:'string',role:'text',read:true,write:false},native:{}});
+        await this.setStateAsync(path,image,true);
+        index[id] = {status:'success',updatedAt:Date.now()};
+        await this.setStateAsync(base + '.faceImageCacheIndex',JSON.stringify(index),true);
+      };
+      // Migrate the last successfully downloaded image from older beta versions.
+      const oldId = String((await this.getStateAsync(base + '.faceImageId'))?.val || '');
+      if (validId(oldId) && !index[oldId] && (await this.getStateAsync(base + '.faceImageStatus'))?.val === 'success') {
+        const oldImage = (await this.getStateAsync(base + '.faceImage'))?.val;
+        if (typeof oldImage === 'string' && validJpeg(oldImage)) await storeImage(oldId,oldImage);
+      }
+      const ids = [...new Set<string>([...nativeFaces.map((f: any)=>String(f.face_id)),...catalog.map(e=>String(e.faceId))].filter(validId))].slice(0,100);
+      const manualId = String((await this.getStateAsync(base + '.requestFaceImage'))?.val || '');
+      const automatic = (await this.getStateAsync(base + '.autoFaceImages'))?.val === true;
+      const isManual = validId(manualId);
+      const candidate = isManual ? manualId : automatic && !target ? ids.find(id=>index[id]?.status!=='success' && Number(index[id]?.retryAt || 0)<=Date.now()) : undefined;
+      if (candidate) {
+        if (isManual) {
+          await this.setStateAsync(base + '.faceImageStatus','loading',true);
+          await this.setStateAsync(base + '.faceImageError','',true);
+          await this.setStateAsync(base + '.faceImageId',candidate,true);
+          await this.setStateAsync(base + '.requestFaceImage','',true);
+        }
+        try {
+          const image = (await this.deviceObjects[deviceId].getRecordingSnapshot(0,candidate)).toString('base64');
+          await storeImage(candidate,image);
+          if (isManual) {
+            await this.setStateAsync(base + '.faceImage',image,true);
+            await this.setStateAsync(base + '.faceImageStatus','success',true);
+          }
+        } catch (error) {
+          const message = (error instanceof Error ? error.message : 'Face image request failed').slice(0,4000);
+          // Keep an existing successful image if a refresh fails.
+          if (index[candidate]?.status !== 'success') {
+            const missing = /does not exist/i.test(message);
+            index[candidate] = {status:missing?'missing':'error',updatedAt:Date.now(),retryAt:Date.now()+(missing?86400000:900000),error:message};
+            await this.setStateAsync(base + '.faceImageCacheIndex',JSON.stringify(index),true);
+          }
+          if (isManual) {
+            await this.setStateAsync(base + '.faceImageError',message,true);
+            await this.setStateAsync(base + '.faceImageStatus','error',true);
+          }
+        }
+      }
+      const loaded = ids.filter(id=>index[id]?.status==='success').length;
+      const unavailable = ids.filter(id=>index[id]?.status==='missing').length;
+      const failed = ids.filter(id=>index[id]?.status==='error').length;
+      await this.setStateChangedAsync(base + '.faceImageCacheProgress',JSON.stringify({total:ids.length,loaded,unavailable,failed,pending:ids.length-loaded-unavailable-failed,automatic}),true);
       await this.setStateChangedAsync(base + '.lastError', '', true);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
