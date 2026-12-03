@@ -1,8 +1,9 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.4",
+    "version": "0.6.13-beta.5",
     "news": {
+      "0.6.13-beta.5": {"en": "Hourly history scan and diagnostics", "de": "Stündliche Ereignisabfrage und Diagnose"},
       "0.6.13-beta.4": {"en": "Historical event catalog, image face IDs and HTML preview state", "de": "Ereigniskatalog, Bildzuordnung und HTML-Vorschau-Datenpunkt"},
       "0.6.13-beta.3": {"en": "Handle multipart JPEG and report image marker diagnostics", "de": "JPEG-Teile zusammenführen und Bildmarker diagnostizieren"},
       "0.6.13-beta.2": {"en": "Experimental stored recording JPEG retrieval", "de": "Experimenteller Abruf gespeicherter Ereignisbilder"},
