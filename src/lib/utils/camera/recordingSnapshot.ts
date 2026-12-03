@@ -16,7 +16,8 @@ export function recordingSnapshot(host, password, clientId, startTime, forceMd5 
     const boundary = '--client-stream-boundary--';
     let buffer = Buffer.alloc(0), phase = 0, done = false, hashed, key, iv, deviceBoundary, part, session;
     const seq = crypto.randomInt(1000,32768);
-    const timer = setTimeout(() => finish(new Error('Media snapshot timeout')), 12000);
+    let jpeg = Buffer.alloc(0), jpegParts = 0, diagnostic = '';
+    const timer = setTimeout(() => finish(new Error('Media snapshot timeout'+(diagnostic?' ('+diagnostic+')':''))), 12000);
     function finish(error, image) {
       if (done) return; done = true; clearTimeout(timer); socket.destroy();
       if (error) reject(error); else resolve(image);
@@ -76,11 +77,16 @@ export function recordingSnapshot(host, password, clientId, startTime, forceMd5 
               const j=JSON.parse(data.toString());
               if(j.seq===seq&&j.params?.session_id!=null)session=String(j.params.session_id);
               if(j.seq===seq&&j.params?.error_code)throw new Error('Media request error '+j.params.error_code);
-              if(j.params?.event_type==='stream_status'&&j.params?.status==='finished')throw new Error('No stored JPEG for requested recording');
+              if(j.params?.event_type==='stream_status'&&j.params?.status==='finished')throw new Error('No complete stored JPEG ('+diagnostic+')');
             } else if(h['content-type']?.startsWith('image/jpeg')){
               if(session && h['x-session-id'] && h['x-session-id']!==session)continue;
-              if(data.length<4||data[0]!==255||data[1]!==216||data[data.length-2]!==255||data[data.length-1]!==217)throw new Error('Invalid JPEG');
-              finish(null,data);
+              jpegParts++;
+              if(jpeg.length+data.length>4*1024*1024)throw new Error('JPEG size limit exceeded');
+              jpeg=Buffer.concat([jpeg,data]);
+              const start=jpeg.indexOf(Buffer.from([255,216]));
+              const end=start>=0?jpeg.indexOf(Buffer.from([255,217]),start+2):-1;
+              diagnostic='parts='+jpegParts+', bytes='+jpeg.length+', encrypted='+String(h['x-if-encrypt']||'0')+', SOI='+start+', EOI='+end;
+              if(start>=0&&end>start)finish(null,jpeg.subarray(start,end+2));
             }
           }
         }
