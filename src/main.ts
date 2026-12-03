@@ -19,6 +19,7 @@ import P110 from './lib/utils/p110';
 import D100C from './lib/utils/d100c';
 import { discoverDevice } from './lib/utils/udpDiscovery';
 import { DoorbellMonitor } from './lib/utils/camera/doorbellMonitor';
+import { normalizeFaceEvents, FaceEvent } from './lib/utils/camera/faceEvents';
 class Tapo extends utils.Adapter {
   private devices: { [key: string]: any };
   private deviceObjects: { [key: string]: any };
@@ -929,6 +930,64 @@ class Tapo extends utils.Adapter {
     }, 2000);
   }
 
+  private faceBusy = new Set<string>();
+
+  private async processFaceEvents(deviceId: string, events: unknown): Promise<void> {
+    if (this.faceBusy.has(deviceId)) return;
+    this.faceBusy.add(deviceId);
+    const base = deviceId + '.faceRecognition';
+    try {
+      await this.setObjectNotExistsAsync(base, { type: 'channel', common: { name: 'Face recognition' }, native: {} });
+      const definitions = [
+        ['enabled', 'boolean', true, false],
+        ['faceDatabase', 'string', true, '{}'],
+        ['lastFaceId', 'string', false, ''],
+        ['lastName', 'string', false, ''],
+        ['lastTimestamp', 'number', false, 0],
+        ['lastEventId', 'string', false, ''],
+        ['known', 'boolean', false, false],
+        ['eventCount', 'number', false, 0],
+        ['lastError', 'string', false, ''],
+        ['history', 'string', false, '[]'],
+      ] as const;
+      for (const [name, type, write, initial] of definitions) {
+        const id = base + '.' + name;
+        await this.setObjectNotExistsAsync(id, {
+          type: 'state', common: { name, type, read: true, write, role: type === 'boolean' ? 'indicator' : type === 'number' ? 'value' : 'text' }, native: {},
+        });
+        if (!(await this.getStateAsync(id))) await this.setStateAsync(id, initial, true);
+      }
+      if ((await this.getStateAsync(base + '.enabled'))?.val !== true) return;
+      const database = JSON.parse(String((await this.getStateAsync(base + '.faceDatabase'))?.val ?? '{}'));
+      if (!database || typeof database !== 'object' || Array.isArray(database)) throw new Error('faceDatabase must be a JSON object');
+      const history = JSON.parse(String((await this.getStateAsync(base + '.history'))?.val ?? '[]')) as FaceEvent[];
+      if (!Array.isArray(history)) throw new Error('Invalid face history');
+      const seen = new Set(history.map(e => e.key));
+      const now = Math.floor(Date.now() / 1000);
+      const fresh = normalizeFaceEvents(deviceId, events).filter(e => e.startTime >= now - 900 && e.startTime <= now + 60 && !seen.has(e.key));
+      let count = Number((await this.getStateAsync(base + '.eventCount'))?.val ?? 0);
+      for (const event of fresh) {
+        const entry = Object.prototype.hasOwnProperty.call(database, event.faceId) ? database[event.faceId] : undefined;
+        const name = typeof entry === 'string' ? entry.trim() : '';
+        await this.setStateAsync(base + '.lastFaceId', event.faceId, true);
+        await this.setStateAsync(base + '.lastName', name || 'Unknown', true);
+        await this.setStateAsync(base + '.known', Boolean(name), true);
+        await this.setStateAsync(base + '.lastTimestamp', event.startTime * 1000, true);
+        await this.setStateAsync(base + '.eventCount', ++count, true);
+        await this.setStateAsync(base + '.lastEventId', event.key, true);
+        history.push(event);
+        await this.setStateAsync(base + '.history', JSON.stringify(history.slice(-1000)), true);
+      }
+      await this.setStateChangedAsync(base + '.lastError', '', true);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log.warn('Face event processing: ' + message);
+      await this.setStateAsync(base + '.lastError', message, true).catch(() => undefined);
+    } finally {
+      this.faceBusy.delete(deviceId);
+    }
+  }
+
   async updateDevices(): Promise<void> {
     try {
       for (const deviceId in this.deviceObjects) {
@@ -974,6 +1033,8 @@ class Tapo extends utils.Adapter {
               eventCount: 0,
             });
           }
+
+          if (Array.isArray(events)) await this.processFaceEvents(deviceId, events);
 
           // Poll last alarm info
           const alarmInfo = await this.deviceObjects[deviceId].getLastAlarmInfo().catch((e: any) => {
