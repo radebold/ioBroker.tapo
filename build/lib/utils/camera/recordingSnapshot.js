@@ -16,10 +16,12 @@ function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false
     let buffer = Buffer.alloc(0), phase = 0, done = false, hashed, key, iv, deviceBoundary, part, session;
     const seq = crypto.randomInt(1000,32768);
     let jpeg = Buffer.alloc(0), jpegParts = 0, diagnostic = '';
+    const trace = [];
+    const note = value => { if(faceId && trace.length < 24) trace.push(String(value).slice(0,300)); };
     const timer = setTimeout(() => finish(new Error('Media snapshot timeout'+(diagnostic?' ('+diagnostic+')':''))), 12000);
     function finish(error, image) {
       if (done) return; done = true; clearTimeout(timer); socket.destroy();
-      if (error) reject(error); else resolve(image);
+      if (error) reject(faceId ? new Error(error.message + ' | phase=' + phase + ' | ' + trace.join(' ; ')) : error); else resolve(image);
     }
     function send(auth) {
       socket.write('POST /stream HTTP/1.1\r\nContent-Type: multipart/mixed;boundary='+boundary+'\r\nConnection: keep-alive\r\nContent-Length: -1\r\n'+(auth?'Authorization: '+auth+'\r\n':'')+'\r\n');
@@ -37,6 +39,7 @@ function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false
             const end = buffer.indexOf('\r\n\r\n'); if(end<0) return;
             const text = buffer.subarray(0,end).toString(); buffer=buffer.subarray(end+4);
             const h=headers(text); const code=Number(text.match(/HTTP\/\d\.\d\s+(\d+)/)?.[1]);
+            note('HTTP '+code+' phase='+phase);
             if(phase===0) {
               if(code!==401) throw new Error('Unexpected media challenge status '+code);
               const a=fields(h['www-authenticate']);
@@ -55,6 +58,7 @@ function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false
               deviceBoundary=Buffer.from(fields(h['content-type']).boundary||'--device-stream-boundary--');
               const payload=JSON.stringify({type:'request',seq,params:faceId?{method:'get',image:{type:'get_face',face_id:[String(faceId)]}}:{download:{client_id:clientId,channels:[0],media_type:2,start_time:String(startTime),player_id:crypto.randomUUID()},method:'get'}});
               socket.write('--'+boundary+'\r\nContent-Type: application/json\r\nContent-Length: '+Buffer.byteLength(payload)+'\r\nX-Data-Window-Size: 50\r\n\r\n'+payload+'\r\n');
+              note('get_face request sent');
               phase=2;
             }
           } else {
@@ -69,15 +73,22 @@ function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false
             if(buffer.length<n)return;
             let data=buffer.subarray(0,n);buffer=buffer.subarray(n);
             const h=part;part=undefined;
+            const mime=String(h['content-type']||'').split(';')[0].trim().toLowerCase();
+            note('part '+mime.replace(/[^a-z0-9/+.\-]/g,'')+' bytes='+n+' encrypted='+String(h['x-if-encrypt']==='1'));
             if(h['x-if-encrypt']==='1'){
               const d=crypto.createDecipheriv('aes-128-cbc',key,iv);data=Buffer.concat([d.update(data),d.final()]);
             }
             if(h['content-type']?.startsWith('application/json')){
               const j=JSON.parse(data.toString());
+              if(faceId){
+                const p=j.params||j.result||{};
+                const safe={seqMatches:j.seq===seq,keys:Object.keys(p).slice(0,20),error_code:typeof p.error_code==='number'?p.error_code:undefined,processed_len:typeof p.processed_len==='number'?p.processed_len:undefined,face_status:Array.isArray(p.face_status)?p.face_status.slice(0,8).map(v=>String(v).replace(/[^a-zA-Z0-9_\-]/g,'').slice(0,40)):undefined,hasSession:p.session_id!=null};
+                note('JSON '+JSON.stringify(safe));
+              }
               if(j.seq===seq&&j.params?.session_id!=null)session=String(j.params.session_id);
               if(j.seq===seq&&j.params?.error_code)throw new Error('Media request error '+j.params.error_code);
               if(j.params?.event_type==='stream_status'&&j.params?.status==='finished')throw new Error('No complete stored JPEG ('+diagnostic+')');
-            } else if(h['content-type']?.startsWith('image/jpeg')){
+            } else if(h['content-type']?.startsWith('image/jpeg') || (faceId && mime==='application/octet-stream' && (jpeg.length>0 || data.indexOf(Buffer.from([255,216]))>=0))){
               if(session && h['x-session-id'] && h['x-session-id']!==session)continue;
               jpegParts++;
               if(jpeg.length+data.length>4*1024*1024)throw new Error('JPEG size limit exceeded');
