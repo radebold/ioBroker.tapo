@@ -1,3 +1,4 @@
+import { recordingSnapshot } from './recordingSnapshot';
 // import https, { Agent } from "https";
 import crypto from 'crypto';
 import { OnvifCamera } from './onvifCamera';
@@ -1347,6 +1348,14 @@ export class TAPOCamera extends OnvifCamera {
     const ops = response?.result?.responses;
     if (!ops?.length) return null;
     return ops[0]?.result?.msg_alarm?.chn1_msg_alarm_info ?? null;
+  }
+
+  async getRecordingSnapshot(startTime: number): Promise<Buffer> {
+    const response = await this.apiRequest({method: 'multipleRequest', params: {requests: [{method: 'getUserID', params: {system: {get_user_id: 'null'}}}]}});
+    const result = response?.result?.responses?.[0]?.result;
+    const clientId = result?.user_id ?? result?.system?.user_id ?? result?.system?.get_user_id?.user_id;
+    if (clientId == null) throw new Error('Camera did not return media user ID');
+    return recordingSnapshot(this.config.ipAddress, this.config.password, clientId, startTime);
   }
 
   async getDetectionEvents(startTime?: number, endTime?: number): Promise<any[]> {
