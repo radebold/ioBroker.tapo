@@ -1,8 +1,9 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13",
+    "version": "0.6.14",
     "news": {
+      "0.6.14": {"en": "Correct camera alias decoding", "de": "Kameranamen korrekt dekodieren"},
       "0.6.13": {
         "en": "Fork: opt-in camera face event processing and local name mapping",
         "de": "Fork: aktivierbare Gesichtsereignisse und lokale Namenszuordnung"
