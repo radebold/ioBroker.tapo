@@ -16,34 +16,30 @@ export function recordingSnapshot(host, password, clientId, startTime, forceMd5 
     const boundary = '--client-stream-boundary--';
     let buffer = Buffer.alloc(0), phase = 0, done = false, hashed, key, iv, deviceBoundary, part, session;
     const seq = crypto.randomInt(1000,32768);
-    // Face-only experiment: acknowledge every sequenced part, including the initial JSON response.
-    const windowSize = faceId ? 1 : 50;
+    // Face downloads use their own acknowledgement protocol, not video stream_sequence.
     let receivedBytes = 0, afterResponseBytes = 0, faceResponseSeen = false;
-    const acknowledged = new Set();
+    let faceImageEnded = false, completeFaceImage;
     let jpeg = Buffer.alloc(0), jpegParts = 0, diagnostic = '';
     const trace = [];
     const note = value => { if(faceId && trace.length < 24) trace.push(String(value).slice(0,300)); };
-    const timer = setTimeout(() => finish(new Error('Media snapshot timeout'+(diagnostic?' ('+diagnostic+')':''))), 12000);
+    const timer = setTimeout(() => faceId && faceImageEnded && completeFaceImage ? finish(null,completeFaceImage) : finish(new Error('Media snapshot timeout'+(diagnostic?' ('+diagnostic+')':''))), 12000);
     function finish(error, image) {
       if (done) return; done = true; clearTimeout(timer); socket.destroy();
       if (error) reject(faceId ? new Error(error.message + ' | phase=' + phase + ' | rx='+receivedBytes+' | rxAfterResponse='+afterResponseBytes+' | buffered='+buffer.length+' | ' + trace.join(' ; ')) : error); else resolve(image);
     }
-    // Flow control modeled on pytapo/media_stream/session.py (0af82b17044b416498bc9f4c4a0199e757adf659).
-    function acknowledge(sequence, sid) {
-      if (!faceId || !Number.isSafeInteger(sequence) || sequence < 0 || sequence % windowSize !== 0 || !/^\d{1,20}$/.test(String(sid || ''))) return;
-      const key = String(sid) + ':' + sequence;
-      if (acknowledged.has(key)) return;
-      acknowledged.add(key);
-      const body = JSON.stringify({type:'notification',params:{event_type:'stream_sequence'}});
-      socket.write('--'+boundary+'\r\nX-Session-Id: '+sid+'\r\nX-Data-Received: '+sequence+'\r\nContent-Length: '+Buffer.byteLength(body)+'\r\n\r\n'+body+'\r\n');
-      note('ACK sequence='+sequence);
+    // Tapo APK: classes6.dex v61/b.m0, v61/b.n0 and m61/f.b.
+    function acknowledgeFace(sid, imageEnded = false) {
+      if (!imageEnded && !/^\d{1,20}$/.test(String(sid || ''))) throw new Error('Invalid face download session');
+      const body = JSON.stringify({type:'notification',params:imageEnded?{event_type:'ack_receive',status:'success'}:{event_type:'ack_receive',error_code:0}});
+      socket.write('--'+boundary+'\r\nContent-Type: application/json\r\n'+(imageEnded?'':'X-Session-Id: '+sid+'\r\n')+'Content-Length: '+Buffer.byteLength(body)+'\r\n\r\n'+body+'\r\n');
+      note(imageEnded?'ACK image_ended success':'ACK ack_receive error_code=0');
     }
     function send(auth) {
       socket.write('POST /stream HTTP/1.1\r\nContent-Type: multipart/mixed;boundary='+boundary+'\r\nConnection: keep-alive\r\nContent-Length: -1\r\n'+(auth?'Authorization: '+auth+'\r\n':'')+'\r\n');
     }
     socket.on('connect', () => send());
     socket.on('error', e => finish(e));
-    socket.on('close', () => finish(new Error('Media connection closed before JPEG')));
+    socket.on('close', () => faceId && faceImageEnded && completeFaceImage ? finish(null,completeFaceImage) : finish(new Error('Media connection closed before JPEG')));
     socket.on('data', chunk => {
       if(done) return;
       receivedBytes += chunk.length;
@@ -74,7 +70,7 @@ export function recordingSnapshot(host, password, clientId, startTime, forceMd5 
               iv=crypto.createHash('md5').update(a.username+':'+a.nonce).digest();
               deviceBoundary=Buffer.from(fields(h['content-type']).boundary||'--device-stream-boundary--');
               const payload=JSON.stringify({type:'request',seq,params:faceId?{method:'get',image:{type:'get_face',face_id:[String(faceId)]}}:{download:{client_id:clientId,channels:[0],media_type:2,start_time:String(startTime),player_id:crypto.randomUUID()},method:'get'}});
-              socket.write('--'+boundary+'\r\nContent-Type: application/json\r\nContent-Length: '+Buffer.byteLength(payload)+'\r\nX-Data-Window-Size: '+windowSize+'\r\n\r\n'+payload+'\r\n');
+              socket.write('--'+boundary+'\r\nContent-Type: application/json\r\nContent-Length: '+Buffer.byteLength(payload)+'\r\n'+(faceId?'':'X-Data-Window-Size: 50\r\n')+'\r\n'+payload+'\r\n');
               note('get_face request sent');
               phase=2;
             }
@@ -104,19 +100,36 @@ export function recordingSnapshot(host, password, clientId, startTime, forceMd5 
               }
               if(j.seq===seq&&j.params?.session_id!=null)session=String(j.params.session_id);
               if(j.seq===seq&&j.params?.error_code)throw new Error('Media request error '+j.params.error_code);
-              if(faceId && j.seq===seq && j.params?.error_code===0 && session){faceResponseSeen=true;afterResponseBytes+=buffer.length;acknowledge(Number(j.seq),session);}
-              else if(faceId && session && h['x-data-sequence']!==undefined && (!h['x-session-id']||h['x-session-id']===session))acknowledge(Number(h['x-data-sequence']),session);
-              if(j.params?.event_type==='stream_status'&&j.params?.status==='finished')throw new Error('No complete stored JPEG ('+diagnostic+')');
+              if(faceId && j.seq===seq && Number(j.params?.error_code)===0 && !faceResponseSeen){
+                if(!session)throw new Error('Face download response has no session');
+                if(!Array.isArray(j.params?.face_status)||j.params.face_status[0]!=='exist')throw new Error('Requested face image does not exist');
+                faceResponseSeen=true;afterResponseBytes+=buffer.length;
+                acknowledgeFace(session);
+              }
+              if(j.params?.event_type==='stream_status'){
+                const status=j.params.status;
+                if(faceId)note('stream_status '+String(status||'').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40));
+                if(faceId && status==='image_ended'){
+                  if(!faceResponseSeen || (h['x-session-id'] && h['x-session-id']!==session))continue;
+                  if(j.params.face_id!=null && String(j.params.face_id)!==String(faceId))throw new Error('Face image ID mismatch');
+                  if(!completeFaceImage)throw new Error('image_ended without complete JPEG ('+diagnostic+')');
+                  if(!faceImageEnded){faceImageEnded=true;acknowledgeFace(session,true);}
+                }
+                if(status==='finished'){
+                  if(faceId && completeFaceImage && faceImageEnded)finish(null,completeFaceImage);
+                  else throw new Error('No complete stored JPEG ('+diagnostic+')');
+                }
+              }
             } else if(h['content-type']?.startsWith('image/jpeg') || (faceId && mime==='application/octet-stream' && (jpeg.length>0 || data.indexOf(Buffer.from([255,216]))>=0))){
               if(session && h['x-session-id'] && h['x-session-id']!==session)continue;
-              if(faceId && session && h['x-data-sequence']!==undefined)acknowledge(Number(h['x-data-sequence']),session);
+              if(faceId && (!faceResponseSeen || faceImageEnded))continue;
               jpegParts++;
               if(jpeg.length+data.length>4*1024*1024)throw new Error('JPEG size limit exceeded');
               jpeg=Buffer.concat([jpeg,data]);
               const start=jpeg.indexOf(Buffer.from([255,216]));
               const end=start>=0?jpeg.indexOf(Buffer.from([255,217]),start+2):-1;
               diagnostic='parts='+jpegParts+', bytes='+jpeg.length+', encrypted='+String(h['x-if-encrypt']||'0')+', SOI='+start+', EOI='+end;
-              if(start>=0&&end>start)finish(null,jpeg.subarray(start,end+2));
+              if(start>=0&&end>start){if(faceId)completeFaceImage=jpeg.subarray(start,end+2);else finish(null,jpeg.subarray(start,end+2));}
             }
           }
         }
