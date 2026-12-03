@@ -1,8 +1,9 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.1",
+    "version": "0.6.13-beta.2",
     "news": {
+      "0.6.13-beta.2": {"en": "Experimental stored recording JPEG retrieval", "de": "Experimenteller Abruf gespeicherter Ereignisbilder"},
       "0.6.13-beta.1": {
         "en": "Fork beta: face event processing, local name mapping, camera alias correction and updated runtime JavaScript",
         "de": "Fork-Beta: Gesichtsereignisse, lokale Namenszuordnung, korrigierte Kameranamen und aktualisierter JavaScript-Code"
