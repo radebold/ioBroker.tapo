@@ -913,6 +913,13 @@ class Tapo extends utils.Adapter {
         ['eventCount', 'number', false, 0],
         ['lastError', 'string', false, ''],
         ['history', 'string', false, '[]'],
+        ['lastImage', 'string', false, ''],
+        ['lastImageTimestamp', 'number', false, 0],
+        ['lastImageEventId', 'string', false, ''],
+        ['snapshotSupported', 'boolean', false, false],
+        ['snapshotStatus', 'string', false, 'idle'],
+        ['snapshotError', 'string', false, ''],
+        ['requestSnapshot', 'number', true, 0],
       ];
       for (const [name, type, write, initial] of definitions) {
         const id = base + '.' + name;
@@ -941,6 +948,24 @@ class Tapo extends utils.Adapter {
         await this.setStateAsync(base + '.lastEventId', event.key, true);
         history.push(event);
         await this.setStateAsync(base + '.history', JSON.stringify(history.slice(-1000)), true);
+      }
+      const request = Number((await this.getStateAsync(base + '.requestSnapshot'))?.val ?? 0);
+      const target = request > 0 ? Math.floor(request > 1e12 ? request / 1000 : request) : fresh[fresh.length - 1]?.startTime;
+      if (target && Number.isSafeInteger(target)) {
+        if (request > 0) await this.setStateAsync(base + '.requestSnapshot', 0, true);
+        await this.setStateAsync(base + '.snapshotStatus', 'loading', true);
+        try {
+          const image = await this.deviceObjects[deviceId].getRecordingSnapshot(target);
+          await this.setStateAsync(base + '.lastImage', image.toString('base64'), true);
+          await this.setStateAsync(base + '.lastImageTimestamp', target * 1000, true);
+          await this.setStateAsync(base + '.lastImageEventId', JSON.stringify([deviceId, target]), true);
+          await this.setStateAsync(base + '.snapshotSupported', true, true);
+          await this.setStateAsync(base + '.snapshotError', '', true);
+          await this.setStateAsync(base + '.snapshotStatus', 'success', true);
+        } catch (error) {
+          await this.setStateAsync(base + '.snapshotError', error instanceof Error ? error.message : String(error), true);
+          await this.setStateAsync(base + '.snapshotStatus', 'error', true);
+        }
       }
       await this.setStateChangedAsync(base + '.lastError', '', true);
     } catch (error) {
