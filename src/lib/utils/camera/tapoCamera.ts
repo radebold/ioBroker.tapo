@@ -1361,16 +1361,13 @@ export class TAPOCamera extends OnvifCamera {
   async probeFaceApi() {
     const probes = [
       {method:'getFaceDetectionConfig',params:{face_detection:{name:['detection']}}},
-      {method:'getAppComponentList',params:{app_component:{name:['app_component_list']}}},
-      ...['familiar_face','stranger_face','familiar_face_list','stranger_face_list','face_info','face_db','face_database','face_config','face_recognition'].map(name=>({method:'getFaceDetectionConfig',params:{face_detection:{name:[name]}}})),
-      ...['getFamiliarFaceList','getStrangerFaceList','getFaceDetectionList','getFaceRecognitionList','getFaceDatabase','getFaceRecognitionConfig'].map(method=>({method,params:{face_detection:{name:['list']}}})),
-      ...['getFaceList','getFaceInfo','getPersonList'].map(method=>({method,params:{}})),
-      {method:'getFaceDetectionConfig',params:{face_detection:{name:['detection']}}},
-      {method:'getFaceList',params:{}}
+      {method:'searchFacesInfo',params:{face_detection:{search_faces_info:{update_time:0,strategy:'reject',face_id:[],tag:[]}}}},
+      {method:'searchFacesInfo',params:{face_detection:{search_faces_info:{update_time:0,strategy:'select',face_id:[],tag:['family','friend','courier','neighbor','colleague','schoolmate','others']}}}},
+      {method:'getFaceSimilarityInfo',params:{face_detection:{get_face_similarity_info:{type:['merge']}}}},
+      {method:'doFaceInfoGet',params:{face_detection:{action_face_info_get:{face_id:[2130706433,1648814456847,51539607554]}}}}
     ];
     const results = [];
-    for (const [index, probe] of probes.entries()) {
-      const direct = index >= probes.length - 2;
+    for (const {probe, direct} of probes.flatMap(probe => [{probe,direct:false},{probe,direct:true}])) {
       try {
         const response = await this.apiRequest(direct ? probe : {method:'multipleRequest',params:{requests:[probe]}});
         const entry = direct ? response : response?.result?.responses?.[0];
