@@ -945,6 +945,7 @@ class Tapo extends utils.Adapter {
         ['faceImage', 'string', false, ''],
         ['faceImageId', 'string', false, ''],
         ['faceImageStatus', 'string', false, 'idle'],
+        ['faceImageError', 'string', false, ''],
         ['lastFaceId', 'string', false, ''],
         ['lastName', 'string', false, ''],
         ['lastTimestamp', 'number', false, 0],
@@ -1009,6 +1010,7 @@ class Tapo extends utils.Adapter {
       const faceImageRequest = String((await this.getStateAsync(base + '.requestFaceImage'))?.val || '');
       if (/^\d{1,20}$/.test(faceImageRequest)) {
         await this.setStateAsync(base + '.faceImageStatus', 'loading', true);
+        await this.setStateAsync(base + '.faceImageError', '', true);
         await this.setStateAsync(base + '.requestFaceImage', '', true);
         try {
           const image = await this.deviceObjects[deviceId].getRecordingSnapshot(0, faceImageRequest);
@@ -1016,6 +1018,7 @@ class Tapo extends utils.Adapter {
           await this.setStateAsync(base + '.faceImageId', faceImageRequest, true);
           await this.setStateAsync(base + '.faceImageStatus', 'success', true);
         } catch (error) {
+          await this.setStateAsync(base + '.faceImageError', (error instanceof Error ? error.message : 'Face image request failed').slice(0,4000), true);
           await this.setStateAsync(base + '.faceImageStatus', 'error', true);
         }
       }
