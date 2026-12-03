@@ -305,11 +305,7 @@ class Tapo extends utils.Adapter {
         for (const device of res.data.result?.deviceList || []) {
           const id = device.deviceId;
           this.devices[id] = device;
-          let name = device.alias;
-
-          if (this.isBase64(device.alias)) {
-            name = Buffer.from(device.alias, 'base64').toString('utf8');
-          }
+          const name = this.decodeDeviceName(device.alias, device.deviceName || id);
           this.log.debug(`Found device ${id} ${name}`);
           await this.extendObject(id, {
             type: 'device',
@@ -999,6 +995,12 @@ class Tapo extends utils.Adapter {
           this.log.debug(JSON.stringify(status));
           if (status && Object.values(status).some((v) => v !== undefined)) {
             this.json2iob.parse(deviceId, status);
+            const device = this.devices[deviceId];
+            if (device) {
+              const name = this.decodeDeviceName(device.alias, device.deviceName || deviceId);
+              const obj = await this.getObjectAsync(deviceId);
+              if (obj && obj.common.name !== name) await this.extendObjectAsync(deviceId, { common: { name } });
+            }
             if (!this.deviceObjects[deviceId]._connected) {
               this.log.info('Reconnected to ' + this.deviceObjects[deviceId].ip);
             }
@@ -1163,6 +1165,15 @@ class Tapo extends utils.Adapter {
   async setDeviceConnected(deviceId: string, connected: boolean): Promise<void> {
     this.deviceObjects[deviceId]._connected = connected;
     await this.setState(deviceId + '.connected', connected, true);
+  }
+
+  private decodeDeviceName(value: unknown, fallback: string): string {
+    if (typeof value !== 'string' || !value.trim()) return fallback;
+    if (!this.isBase64(value)) return value;
+    const decoded = Buffer.from(value, 'base64').toString('utf8');
+    // Plain aliases such as Nord and Sued can also be syntactically valid base64.
+    if (!decoded.trim() || /[\u0000-\u001f\u007f-\u009f\ufffd]/u.test(decoded)) return value;
+    return decoded;
   }
 
   isBase64(str: string): boolean {
