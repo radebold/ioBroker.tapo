@@ -1,10 +1,10 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tapo Personenverwaltung</title><script src="_socket/info.js"></script><script src="../../lib/js/socket.io.js"></script><style>
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tapo Personenverwaltung</title><script src="_socket/info.js"></script><script src="../../lib/js/socket.io.js"></script><script>if(typeof window.io!=="function"){document.write('<script src="../../socket.io/socket.io.js"><\/script>')}</script><style>
 body{font:15px system-ui,sans-serif;margin:20px;background:#f4f6f8;color:#243244}header{display:flex;flex-wrap:wrap;gap:12px;align-items:center}h1{font-size:23px;margin:0}button,select,input{font:inherit;padding:9px;border:1px solid #aab5c2;border-radius:7px;background:white;color:#243244}button{cursor:pointer}button:disabled{opacity:.5}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:18px}article{background:white;border:1px solid #d5dce4;border-radius:12px;padding:15px;min-width:0}article h2{font-size:18px;margin:0 0 8px}article small{color:#607080}article input,article select{box-sizing:border-box;width:100%;margin:8px 0}article img{width:100%;height:auto;border-radius:8px;margin-top:10px}#status{padding:10px 0;white-space:pre-wrap} @media(prefers-color-scheme:dark){body{background:#17202b;color:#e4e9ef}article{background:#263342;border-color:#48576a}article small{color:#bdc8d4}}
 </style></head><body><header><h1>Tapo Personenverwaltung</h1><select id="camera" aria-label="Kamera"></select><button id="refresh">Aktualisieren</button><button id="scan">24 Stunden abfragen</button><label><input id="unknown" type="checkbox"> Nur ohne Namen</label></header><div id="status" role="status"></div><main id="cards"></main><script>
 'use strict';
 const $=id=>document.getElementById(id);
 const status=t=>{$('status').textContent=t};
-const socket=typeof io==='function'?io.connect():null;
+const socket=typeof window.io==='function'?window.io.connect():null;
 let base='',generation=0,busy=false;
 function rpc(name,...args){return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Zeitüberschreitung: '+name)),15000);socket.emit(name,...args,(err,result)=>{clearTimeout(timer);if(err)reject(new Error(String(err)));else resolve(result)})})}
 const read=async(id)=> (await rpc('getState',id))?.val;
