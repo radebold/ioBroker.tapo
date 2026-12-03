@@ -1,8 +1,9 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.14",
+    "version": "0.6.15",
     "news": {
+      "0.6.15": {"en": "Synchronize shipped JavaScript with fork changes", "de": "Ausgelieferten JavaScript-Code mit Fork-Änderungen synchronisieren"},
       "0.6.14": {"en": "Correct camera alias decoding", "de": "Kameranamen korrekt dekodieren"},
       "0.6.13": {
         "en": "Fork: opt-in camera face event processing and local name mapping",
