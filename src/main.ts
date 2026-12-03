@@ -937,6 +937,14 @@ class Tapo extends utils.Adapter {
       const definitions = [
         ['enabled', 'boolean', true, false],
         ['faceDatabase', 'string', true, '{}'],
+        ['nativeFaces', 'string', false, '[]'],
+        ['nativeFaceSyncTime', 'number', false, 0],
+        ['nativeFaceSyncStatus', 'string', false, 'idle'],
+        ['requestNativeFaceSync', 'boolean', true, false],
+        ['requestFaceImage', 'string', true, ''],
+        ['faceImage', 'string', false, ''],
+        ['faceImageId', 'string', false, ''],
+        ['faceImageStatus', 'string', false, 'idle'],
         ['lastFaceId', 'string', false, ''],
         ['lastName', 'string', false, ''],
         ['lastTimestamp', 'number', false, 0],
@@ -982,6 +990,35 @@ class Tapo extends utils.Adapter {
           await this.setStateAsync(base + '.faceApiProbeStatus', 'error', true);
         }
       }
+      const syncTime = Number((await this.getStateAsync(base + '.nativeFaceSyncTime'))?.val || 0);
+      const syncState = await this.getStateAsync(base + '.nativeFaceSyncStatus');
+      if ((await this.getStateAsync(base + '.requestNativeFaceSync'))?.val === true || (Date.now() - syncTime >= 900000 && (syncState?.val !== 'error' || Date.now() - Number(syncState.ts || 0) >= 900000))) {
+        await this.setStateAsync(base + '.requestNativeFaceSync', false, true);
+        await this.setStateAsync(base + '.nativeFaceSyncStatus', 'loading', true);
+        try {
+          const faces = await this.deviceObjects[deviceId].getNativeFaces();
+          await this.setStateAsync(base + '.nativeFaces', JSON.stringify(faces), true);
+          await this.setStateAsync(base + '.nativeFaceSyncTime', Date.now(), true);
+          await this.setStateAsync(base + '.nativeFaceSyncStatus', 'success', true);
+        } catch (error) {
+          await this.setStateAsync(base + '.nativeFaceSyncStatus', 'error', true);
+        }
+      }
+      const nativeFaces = JSON.parse(String((await this.getStateAsync(base + '.nativeFaces'))?.val || '[]'));
+      const nativeNames = Object.fromEntries(nativeFaces.filter((f: any) => typeof f.name === 'string' && f.name.trim() && (typeof f.face_id === 'string' || Number.isSafeInteger(f.face_id))).map((f: any) => [String(f.face_id), f.name.trim()]));
+      const faceImageRequest = String((await this.getStateAsync(base + '.requestFaceImage'))?.val || '');
+      if (/^\d{1,20}$/.test(faceImageRequest)) {
+        await this.setStateAsync(base + '.faceImageStatus', 'loading', true);
+        await this.setStateAsync(base + '.requestFaceImage', '', true);
+        try {
+          const image = await this.deviceObjects[deviceId].getRecordingSnapshot(0, faceImageRequest);
+          await this.setStateAsync(base + '.faceImage', image.toString('base64'), true);
+          await this.setStateAsync(base + '.faceImageId', faceImageRequest, true);
+          await this.setStateAsync(base + '.faceImageStatus', 'success', true);
+        } catch (error) {
+          await this.setStateAsync(base + '.faceImageStatus', 'error', true);
+        }
+      }
       const database = JSON.parse(String((await this.getStateAsync(base + '.faceDatabase'))?.val ?? '{}'));
       if (!database || typeof database !== 'object' || Array.isArray(database)) throw new Error('faceDatabase must be a JSON object');
       const history = JSON.parse(String((await this.getStateAsync(base + '.history'))?.val ?? '[]')) as FaceEvent[];
@@ -1020,7 +1057,7 @@ class Tapo extends utils.Adapter {
       const fresh = normalizeFaceEvents(deviceId, events).filter(e => e.startTime >= now - 900 && e.startTime <= now + 60 && !seen.has(e.key));
       let count = Number((await this.getStateAsync(base + '.eventCount'))?.val ?? 0);
       for (const event of fresh) {
-        const entry = Object.prototype.hasOwnProperty.call(database, event.faceId) ? database[event.faceId] : undefined;
+        const entry = Object.prototype.hasOwnProperty.call(database, event.faceId) ? database[event.faceId] : nativeNames[event.faceId];
         const name = typeof entry === 'string' ? entry.trim() : '';
         await this.setStateAsync(base + '.lastFaceId', event.faceId, true);
         await this.setStateAsync(base + '.lastName', name || 'Unknown', true);
