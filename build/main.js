@@ -895,6 +895,89 @@ class Tapo extends utils.Adapter {
     }, 2e3);
   }
   faceBusy = new Set();
+  eventFrameStopping = false;
+  eventFrameTimers = new Map();
+
+  async processPendingEventFrame(deviceId, catalog) {
+    const base = deviceId + '.faceRecognition';
+      // Experimental event thumbnails: separate from lastImage and face IDs.
+      // Successful images survive restarts.
+      const pending = await this.getStateAsync(base + '.requestEventFrame');
+      const seriesRaw = pending && !pending.ack ? String(pending.val || '') : '';
+      if (seriesRaw) {
+        let job = JSON.parse('{}');
+        try { job = JSON.parse(seriesRaw); } catch { /* reject malformed input */ }
+        const eventTime = Number(job?.eventTime), offset = Number(job?.offset), token = String(job?.token || '');
+        const valid = Number.isSafeInteger(eventTime) && eventTime > 0 && Number.isSafeInteger(offset) && offset >= 0 && offset <= 60 &&
+          /^[a-zA-Z0-9_-]{1,80}$/.test(token) && catalog.some(e => e.startTime === eventTime);
+        await this.setStateAsync(base + '.eventFrameResult', JSON.stringify({token,eventTime,offset,status:'loading'}), true);
+        await this.setStateAsync(base + '.requestEventFrame', '', true);
+        let result = {status:'error',error:'Invalid event or offset'};
+        if (valid && (await this.getStateAsync(base + '.enabled'))?.val === true && this.deviceObjects[deviceId]?.getRecordingSnapshot) {
+          const channel = base + '.eventFrames', path = channel + '.' + eventTime + '_' + offset;
+          try {
+            await this.setObjectNotExistsAsync(channel, {type:'channel',common:{name:'Experimental event frame cache'},native:{}});
+            await this.setObjectNotExistsAsync(path, {type:'state',common:{name:'Event '+eventTime+' +'+offset+'s',type:'string',role:'text',read:true,write:false},native:{}});
+            let cached = JSON.parse('{}');
+            try { cached = JSON.parse(String((await this.getStateAsync(path))?.val || '{}')); } catch { /* damaged cache */ }
+            if (cached?.status === 'success' && typeof cached.image === 'string' && cached.image.startsWith('/9j/')) {
+              result = {status:'success',error:''};
+            } else if (cached?.status === 'error' && Number(cached.retryAt) > Date.now()) {
+              result = {status:'error',error:String(cached.error || 'Retry cooldown')};
+            } else {
+              try {
+                let image = '';
+                if (offset === 0 && (await this.getStateAsync(base + '.lastImageTimestamp'))?.val === eventTime * 1000) {
+                  const existing = (await this.getStateAsync(base + '.lastImage'))?.val;
+                  if (typeof existing === 'string' && existing.startsWith('/9j/')) image = existing;
+                }
+                if (!image) image = (await this.deviceObjects[deviceId].getRecordingSnapshot(eventTime + offset)).toString('base64');
+                if (!image.startsWith('/9j/') || image.length > 6 * 1024 * 1024) throw new Error('Invalid or oversized event JPEG');
+                await this.setStateAsync(path,JSON.stringify({status:'success',image,requestedAt:eventTime+offset,updatedAt:Date.now()}),true);
+                result = {status:'success',error:''};
+              } catch (error) {
+                const message = (error instanceof Error ? error.message : String(error)).slice(0,300);
+                result = {status:'error',error:message};
+                await this.setStateAsync(path,JSON.stringify({...result,retryAt:Date.now()+900000}),true);
+              }
+            }
+          } catch (error) { result = {status:'error',error:(error instanceof Error ? error.message : String(error)).slice(0,300)}; }
+        }
+        await this.setStateAsync(base + '.eventFrameResult', JSON.stringify({token,eventTime,offset,...result}), true);
+      }
+  }
+
+  async drainEventFrame(deviceId) {
+    if (this.faceBusy.has(deviceId) || this.eventFrameStopping) return;
+    this.faceBusy.add(deviceId);
+    const base = deviceId + '.faceRecognition';
+    try {
+      const raw = JSON.parse(String((await this.getStateAsync(base + '.availableEvents'))?.val || '[]'));
+      await this.processPendingEventFrame(deviceId, Array.isArray(raw) ? raw : []);
+    } catch (error) {
+      // State failures must not produce repeated log messages.
+      const pending = await this.getStateAsync(base + '.requestEventFrame').catch(() => null);
+      if (pending && !pending.ack && pending.val) {
+        let job = JSON.parse('{}');
+        try { job = JSON.parse(String(pending.val)); } catch {}
+        await this.setStateAsync(base + '.requestEventFrame', '', true).catch(() => undefined);
+        await this.setStateAsync(base + '.eventFrameResult', JSON.stringify({token:job?.token,status:'error',error:String(error).slice(0,300)}),true).catch(() => undefined);
+      }
+    } finally {
+      this.faceBusy.delete(deviceId);
+    }
+    await this.schedulePendingEventFrame(deviceId);
+  }
+  async schedulePendingEventFrame(deviceId) {
+    if (this.eventFrameStopping || this.faceBusy.has(deviceId) || this.eventFrameTimers.has(deviceId)) return;
+    const pending = await this.getStateAsync(deviceId + '.faceRecognition.requestEventFrame').catch(() => null);
+    if (!pending || pending.ack || !pending.val || this.eventFrameStopping || this.faceBusy.has(deviceId) || this.eventFrameTimers.has(deviceId)) return;
+    const timer = setTimeout(() => {
+      this.eventFrameTimers.delete(deviceId);
+      void this.drainEventFrame(deviceId).catch(() => undefined);
+    }, 100);
+    this.eventFrameTimers.set(deviceId, timer);
+  }
 
   async processFaceEvents(deviceId, events) {
     if (this.faceBusy.has(deviceId)) return;
@@ -1116,45 +1199,7 @@ class Tapo extends utils.Adapter {
           await this.setStateAsync(base + '.snapshotStatus', 'error', true);
         }
       }
-      // Experimental event thumbnails: separate from lastImage and face IDs.
-      // One explicitly requested frame per poll; successful images survive restarts.
-      const seriesRaw = String((await this.getStateAsync(base + '.requestEventFrame'))?.val || '');
-      if (seriesRaw) {
-        let job = JSON.parse('{}');
-        try { job = JSON.parse(seriesRaw); } catch { /* reject malformed input */ }
-        const eventTime = Number(job?.eventTime), offset = Number(job?.offset), token = String(job?.token || '');
-        const valid = Number.isSafeInteger(eventTime) && eventTime > 0 && Number.isSafeInteger(offset) && offset >= 0 && offset <= 60 &&
-          /^[a-zA-Z0-9_-]{1,80}$/.test(token) && catalog.some(e => e.startTime === eventTime);
-        await this.setStateAsync(base + '.eventFrameResult', JSON.stringify({token,eventTime,offset,status:'loading'}), true);
-        await this.setStateAsync(base + '.requestEventFrame', '', true);
-        let result = {status:'error',error:'Invalid event or offset'};
-        if (valid) {
-          const channel = base + '.eventFrames', path = channel + '.' + eventTime + '_' + offset;
-          try {
-            await this.setObjectNotExistsAsync(channel, {type:'channel',common:{name:'Experimental event frame cache'},native:{}});
-            await this.setObjectNotExistsAsync(path, {type:'state',common:{name:'Event '+eventTime+' +'+offset+'s',type:'string',role:'text',read:true,write:false},native:{}});
-            let cached = JSON.parse('{}');
-            try { cached = JSON.parse(String((await this.getStateAsync(path))?.val || '{}')); } catch { /* damaged cache */ }
-            if (cached?.status === 'success' && typeof cached.image === 'string' && cached.image.startsWith('/9j/')) {
-              result = {status:'success',error:''};
-            } else if (cached?.status === 'error' && Number(cached.retryAt) > Date.now()) {
-              result = {status:'error',error:String(cached.error || 'Retry cooldown')};
-            } else {
-              try {
-                const image = (await this.deviceObjects[deviceId].getRecordingSnapshot(eventTime + offset)).toString('base64');
-                if (!image.startsWith('/9j/') || image.length > 6 * 1024 * 1024) throw new Error('Invalid or oversized event JPEG');
-                await this.setStateAsync(path,JSON.stringify({status:'success',image,requestedAt:eventTime+offset,updatedAt:Date.now()}),true);
-                result = {status:'success',error:''};
-              } catch (error) {
-                const message = (error instanceof Error ? error.message : String(error)).slice(0,300);
-                result = {status:'error',error:message};
-                await this.setStateAsync(path,JSON.stringify({...result,retryAt:Date.now()+900000}),true);
-              }
-            }
-          } catch (error) { result = {status:'error',error:(error instanceof Error ? error.message : String(error)).slice(0,300)}; }
-        }
-        await this.setStateAsync(base + '.eventFrameResult', JSON.stringify({token,eventTime,offset,...result}), true);
-      }
+      await this.processPendingEventFrame(deviceId, catalog);
       // Persist individual JPEGs in the ioBroker state database. Only one automatic
       // download per poll; event processing and event snapshots have priority.
       const validId = (id) => /^\d{1,20}$/.test(id);
@@ -1183,7 +1228,7 @@ class Tapo extends utils.Adapter {
       const manualId = String((await this.getStateAsync(base + '.requestFaceImage'))?.val || '');
       const automatic = (await this.getStateAsync(base + '.autoFaceImages'))?.val === true;
       const isManual = validId(manualId);
-      const candidate = isManual ? manualId : automatic && !target && !seriesRaw ? ids.find(id=>index[id]?.status!=='success' && Number(index[id]?.retryAt || 0)<=Date.now()) : undefined;
+      const candidate = isManual ? manualId : automatic && !target && !(await this.getStateAsync(base + '.requestEventFrame'))?.val ? ids.find(id=>index[id]?.status!=='success' && Number(index[id]?.retryAt || 0)<=Date.now()) : undefined;
       if (candidate) {
         if (isManual) {
           await this.setStateAsync(base + '.faceImageStatus','loading',true);
@@ -1223,6 +1268,7 @@ class Tapo extends utils.Adapter {
       await this.setStateAsync(base + '.lastError', message, true).catch(() => undefined);
     } finally {
       this.faceBusy.delete(deviceId);
+      void this.schedulePendingEventFrame(deviceId).catch(() => undefined);
     }
   }
 
@@ -1420,6 +1466,9 @@ class Tapo extends utils.Adapter {
    * Is called when adapter shuts down - callback has to be called under any circumstances!
    */
   onUnload(callback) {
+    this.eventFrameStopping = true;
+    for (const timer of this.eventFrameTimers.values()) clearTimeout(timer);
+    this.eventFrameTimers.clear();
     try {
       this.setState("info.connection", false, true);
       this.refreshTimeout && clearTimeout(this.refreshTimeout);
@@ -1444,6 +1493,10 @@ class Tapo extends utils.Adapter {
       if (!state.ack) {
         const deviceId = id.split(".")[2];
         const command = id.split(".")[4];
+        if (id.split('.')[3] === 'faceRecognition' && command === 'requestEventFrame' && state.val) {
+          await this.schedulePendingEventFrame(deviceId);
+          return;
+        }
         if (id.split(".")[3] === "childremote") {
           await this.handleChildRemote(deviceId, id.split(".")[4], id.split(".")[5], state);
           return;
