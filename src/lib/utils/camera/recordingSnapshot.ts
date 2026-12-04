@@ -10,7 +10,7 @@ function headers(text) {
     const i = l.indexOf(':'); return [l.slice(0,i).trim().toLowerCase(), l.slice(i+1).trim()];
   }));
 }
-export function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false, faceId = '') {
+export function recordingSnapshot(host, password, clientId, startTime, forceMd5 = false, faceId = '', endTime = 0) {
   return new Promise((resolve, reject) => {
     const socket = net.createConnection({host, port:8800});
     const boundary = '--client-stream-boundary--';
@@ -21,8 +21,9 @@ export function recordingSnapshot(host, password, clientId, startTime, forceMd5 
     let faceImageEnded = false, completeFaceImage;
     let jpeg = Buffer.alloc(0), jpegParts = 0, diagnostic = '';
     const trace = [];
+    const video = endTime > startTime && !faceId, chunks = []; let videoBytes = 0;
     const note = value => { if(faceId && trace.length < 24) trace.push(String(value).slice(0,300)); };
-    const timer = setTimeout(() => faceId && faceImageEnded && completeFaceImage ? finish(null,completeFaceImage) : finish(new Error('Media snapshot timeout'+(diagnostic?' ('+diagnostic+')':''))), 12000);
+    const timer = setTimeout(() => faceId && faceImageEnded && completeFaceImage ? finish(null,completeFaceImage) : finish(new Error('Media snapshot timeout'+(diagnostic?' ('+diagnostic+')':''))), video ? 90000 : 12000);
     function finish(error, image) {
       if (done) return; done = true; clearTimeout(timer); socket.destroy();
       if (error) reject(faceId ? new Error(error.message + ' | phase=' + phase + ' | rx='+receivedBytes+' | rxAfterResponse='+afterResponseBytes+' | buffered='+buffer.length+' | ' + trace.join(' ; ')) : error); else resolve(image);
@@ -69,7 +70,7 @@ export function recordingSnapshot(host, password, clientId, startTime, forceMd5 
               key=crypto.createHash('md5').update(a.nonce+':'+hashed).digest();
               iv=crypto.createHash('md5').update(a.username+':'+a.nonce).digest();
               deviceBoundary=Buffer.from(fields(h['content-type']).boundary||'--device-stream-boundary--');
-              const payload=JSON.stringify({type:'request',seq,params:faceId?{method:'get',image:{type:'get_face',face_id:[String(faceId)]}}:{download:{client_id:clientId,channels:[0],media_type:2,start_time:String(startTime),player_id:crypto.randomUUID()},method:'get'}});
+              const payload=JSON.stringify({type:'request',seq,params:faceId?{method:'get',image:{type:'get_face',face_id:[String(faceId)]}}:{download:{client_id:clientId,channels:[0],media_type:video?0:2,start_time:String(startTime),...(video?{end_time:String(endTime)}:{}),player_id:crypto.randomUUID()},method:'get'}});
               socket.write('--'+boundary+'\r\nContent-Type: application/json\r\nContent-Length: '+Buffer.byteLength(payload)+'\r\n'+(faceId?'':'X-Data-Window-Size: 50\r\n')+'\r\n'+payload+'\r\n');
               note('get_face request sent');
               phase=2;
@@ -116,11 +117,21 @@ export function recordingSnapshot(host, password, clientId, startTime, forceMd5 
                   if(!faceImageEnded){faceImageEnded=true;acknowledgeFace(session,true);}
                 }
                 if(status==='finished'){
-                  if(faceId && completeFaceImage && faceImageEnded)finish(null,completeFaceImage);
+                  if(video && videoBytes>0)finish(null,Buffer.concat(chunks,videoBytes));
+                  else if(faceId && completeFaceImage && faceImageEnded)finish(null,completeFaceImage);
                   else throw new Error('No complete stored JPEG ('+diagnostic+')');
                 }
               }
-            } else if(h['content-type']?.startsWith('image/jpeg') || (faceId && mime==='application/octet-stream' && (jpeg.length>0 || data.indexOf(Buffer.from([255,216]))>=0))){
+            } else if(video && mime==='video/mp2t'){
+              if(session && h['x-session-id'] && h['x-session-id']!==session)continue;
+              videoBytes+=data.length;if(videoBytes>32*1024*1024)throw new Error('Video exceeds 32 MiB limit');
+              chunks.push(data);
+              const sequence=Number(h['x-data-sequence']),sid=h['x-session-id']||session;
+              if(sid && Number.isSafeInteger(sequence) && sequence>0 && sequence%50===0){
+                const body=JSON.stringify({type:'notification',params:{event_type:'stream_sequence'}});
+                socket.write('--'+boundary+'\r\nContent-Type: application/json\r\nX-Session-Id: '+sid+'\r\nX-Data-Received: '+sequence+'\r\nContent-Length: '+Buffer.byteLength(body)+'\r\n\r\n'+body+'\r\n');
+              }
+            } else if(!video && (h['content-type']?.startsWith('image/jpeg') || (faceId && mime==='application/octet-stream' && (jpeg.length>0 || data.indexOf(Buffer.from([255,216]))>=0)))){
               if(session && h['x-session-id'] && h['x-session-id']!==session)continue;
               if(faceId && (!faceResponseSeen || faceImageEnded))continue;
               jpegParts++;
