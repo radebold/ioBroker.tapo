@@ -6,7 +6,7 @@ body{font:15px system-ui,sans-serif;margin:20px;background:#f4f6f8;color:#243244
 .eventSeriesGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:6px 0}.eventSeriesGrid>div{min-width:0;border:1px solid #8794a255;border-radius:6px;padding:4px}.eventSeriesGrid small{display:block;font-size:11px;overflow-wrap:anywhere}.eventSeriesGrid img{margin:4px 0}.seriesNote{font-size:11px}article details>summary{cursor:pointer}
 .seriesDialog{width:min(1100px,94vw);max-width:94vw;max-height:90vh;overflow:auto;box-sizing:border-box;border-radius:12px;padding:16px}.seriesDialog .eventSeriesGrid{grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.seriesDialog .eventSeriesGrid img{width:100%;height:auto;cursor:zoom-in;border-radius:6px}.seriesDialog .eventSeriesGrid img[hidden]{display:none}.seriesDialog .eventSeriesGrid small{font-size:13px}.seriesDialog .seriesNote{font-size:13px}.seriesDialog input{width:85px;margin:6px}.seriesDialog .seriesError{color:#ffb579;white-space:pre-wrap}.seriesDialog header{justify-content:space-between;margin-bottom:10px}.seriesDialog button{margin:4px}.portraitPlaceholder{display:grid;place-items:center;min-height:100px;border-radius:8px;background:#8794a222;color:inherit;font-size:12px;margin:6px 0}.portraitPlaceholder[hidden]{display:none}.personStatus{display:block;width:fit-content;padding:3px 7px;border-radius:6px;font-size:11px;font-weight:600;margin:6px 0}.personStatus.native{background:#166534;color:#fff}.personStatus.local{background:#1d4ed8;color:#fff}.personStatus.pending{background:#92400e;color:#fff}.personStatus.archived{background:#64748b;color:#fff}body.embedded{margin:8px}body.embedded h1{font-size:18px}body.embedded #cards{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}html{overflow-y:auto}body.embedded{box-sizing:border-box;min-height:calc(100vh - 16px);overflow:visible}body.embedded header{gap:8px}body.embedded .fullViewLink{display:inline-flex;align-items:center;padding:7px 10px;border:1px solid #8794a2;border-radius:7px;color:inherit;text-decoration:none;font-size:13px}body.embedded #status{min-height:18px}body.embedded #cards{grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr))}
 @media(max-width:600px){body.embedded{margin:8px}body.embedded h1{width:100%;font-size:16px;line-height:1.35}body.embedded header button,body.embedded header select,body.embedded header label{font-size:13px}body.embedded header button{white-space:normal;max-width:100%}body.embedded #cards{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}body.embedded #cacheBar{gap:6px}body.embedded .seriesDialog{width:95vw;max-width:95vw;padding:9px}}
-</style></head><body><header><h1>Tapo Personenverwaltung <small style="font-size:12px;opacity:.75">0.6.13-beta.30</small></h1><select id="camera" aria-label="Kamera"></select><button id="sync">Personendatenbank synchronisieren</button><button id="refresh">Aktualisieren</button><button id="scan">24 Stunden abfragen</button><label><input id="unknown" type="checkbox"> Nur ohne Namen</label><label><input id="showArchived" type="checkbox"> Archivierte Personen anzeigen <span id="archiveCount"></span></label></header><div id="status" role="status"></div><div id="cacheBar"><label><input id="autoImages" type="checkbox" checked> Gesichtsbilder automatisch laden</label><progress id="cacheProgress" max="1" value="0"></progress><span id="cacheInfo" role="status">Bildspeicher wird gelesen …</span></div><details id="activity"><summary>Live-Erkennung &amp; Diagnose</summary><div id="activityControls"><label><input id="activityCurrent" type="checkbox" checked> Nur letzte Kameraabfrage</label><button id="activityRefresh">Jetzt aktualisieren</button><button id="activityCopy">Diagnose kopieren</button></div><div id="activityInfo" role="status">Noch keine Daten.</div><div class="scroll"><table><thead><tr><th>Ereigniszeit</th><th>Name</th><th>Face-ID</th><th>Erstmals gesehen</th><th>Zuletzt gesehen</th><th>Abfragen</th><th>Status</th></tr></thead><tbody id="activityRows"></tbody></table></div></details><main id="cards"></main><script>
+#syncCheck{margin-top:12px;border:1px solid #8794a2;border-radius:9px;padding:12px;font-size:13px}#syncCheck summary{cursor:pointer;font-weight:600}#syncCheckRows{max-height:300px;overflow:auto;overflow-wrap:anywhere}#syncCheckRows p{margin:6px 0}</style></head><body><header><h1>Tapo Personenverwaltung <small style="font-size:12px;opacity:.75">0.6.13-beta.31</small></h1><select id="camera" aria-label="Kamera"></select><button id="sync">Personendatenbank synchronisieren</button><button id="refresh">Aktualisieren</button><button id="scan">24 Stunden abfragen</button><label><input id="unknown" type="checkbox"> Nur ohne Namen</label><label><input id="showArchived" type="checkbox"> Archivierte Personen anzeigen <span id="archiveCount"></span></label></header><div id="status" role="status"></div><div id="cacheBar"><label><input id="autoImages" type="checkbox" checked> Gesichtsbilder automatisch laden</label><progress id="cacheProgress" max="1" value="0"></progress><span id="cacheInfo" role="status">Bildspeicher wird gelesen …</span></div><details id="activity"><summary>Live-Erkennung &amp; Diagnose</summary><div id="activityControls"><label><input id="activityCurrent" type="checkbox" checked> Nur letzte Kameraabfrage</label><button id="activityRefresh">Jetzt aktualisieren</button><button id="activityCopy">Diagnose kopieren</button></div><div id="activityInfo" role="status">Noch keine Daten.</div><div class="scroll"><table><thead><tr><th>Ereigniszeit</th><th>Name</th><th>Face-ID</th><th>Erstmals gesehen</th><th>Zuletzt gesehen</th><th>Abfragen</th><th>Status</th></tr></thead><tbody id="activityRows"></tbody></table></div></details><details id="syncCheck"><summary>Tapo-Abgleich · lokale Zuordnungen prüfen</summary><p id="syncCheckInfo">Noch keine Daten.</p><label><input id="syncOnly" type="checkbox"> Nur in Tapo offene Zuordnungen</label> <button id="syncCopy">Abgleich kopieren</button><div id="syncCheckRows"></div></details><main id="cards"></main><script>
 'use strict';
 const embedded=new URLSearchParams(location.search).get('embedded')==='1';
 if(embedded){
@@ -330,16 +330,46 @@ async function deleteLocalGroup(b,group){
     if(JSON.stringify(saved)!==json)throw Error('Speicherung nicht bestätigt: '+key+'. Bitte aktualisieren und prüfen.');
   }
 }
+let syncReport=null;
+function compareNativeGroup(group,model){
+  if(!group.name)return [];
+  return group.ids.map(id=>{
+    const record=model.nativeMap.get(id);
+    const native=model.nativeName(id);
+    return {faceId:id,localName:group.name,nativeName:native||null,tag:record?.tag||null,state:!record?'absent':!native?'unknown':native===group.name?'matching':'different'};
+  });
+}
+function drawSyncReport(groups,model,syncStatus,syncTime){
+  const valid=syncStatus==='success'&&Number(syncTime)>0;
+  const rows=groups.flatMap(group=>compareNativeGroup(group,model).filter(row=>row.state!=='matching'));
+  syncReport={status:syncStatus,lastSuccessfulSync:Number(syncTime)||0,rows:valid?rows:[]};
+  const output=$('syncCheckRows');output.replaceChildren();
+  $('syncCheckInfo').textContent=valid?'Letzter erfolgreicher Tapo-Abgleich: '+formatTime(Number(syncTime))+' · '+rows.filter(r=>r.state==='unknown'||r.state==='different').length+' abweichende native Face-IDs · '+rows.filter(r=>r.state==='absent').length+' nicht in nativer Liste': 'Kein bestätigter aktueller Tapo-Abgleich – bitte synchronisieren.';
+  if(!valid)return;
+  for(const row of rows){
+    const p=el('p',row.localName+' · '+row.faceId+' · '+(row.state==='unknown'?'In Tapo unbekannt':row.state==='different'?'Tapo-Name: '+row.nativeName:'Nicht in nativer Liste – historisch oder nur lokal'));
+    output.append(p);
+  }
+  if(!rows.length)output.append(el('p','Keine abweichenden Einträge in der zuletzt gelesenen Liste.'));
+}
+$('syncOnly').onchange=render;
+$('syncCopy').onclick=async()=>{
+  if(!syncReport)return;
+  const text=JSON.stringify(syncReport,null,2);
+  try{await navigator.clipboard.writeText(text);$('syncCheckInfo').textContent+=' · Kopiert';}
+  catch{const d=el('dialog'),area=el('textarea'),close=el('button','Schließen');area.value=text;area.readOnly=true;area.style.width='min(80vw,700px)';area.style.height='45vh';close.onclick=()=>d.close();d.onclose=()=>d.remove();d.append(area,close);document.body.append(d);d.showModal();area.select();}
+};
 async function render(){
   const b=base,g=++generation;if(!b)return;
   try{
-    const [events,db,enabled,native,syncStatus,rawLinks,rawArchive]=await Promise.all(['availableEvents','faceDatabase','enabled','nativeFaces','nativeFaceSyncStatus','faceLinks','archivedFaceIds'].map(k=>read(b+'.'+k)));
+    const [events,db,enabled,native,syncStatus,rawLinks,rawArchive,syncTime]=await Promise.all(['availableEvents','faceDatabase','enabled','nativeFaces','nativeFaceSyncStatus','faceLinks','archivedFaceIds','nativeFaceSyncTime'].map(k=>read(b+'.'+k)));
     if(g!==generation)return;
     const data=parse(events,[]),manual=parse(db,{}),persons=parse(native,[]),ready=typeof rawLinks==='string'&&rawLinks!=='';
     const model=personModel(persons,manual,data,parse(rawLinks,{}));
     const archived=parse(rawArchive,{})||{};
     const isArchived=group=>group.ids.every(id=>Object.prototype.hasOwnProperty.call(archived,id));
     const archivedCount=model.groups.filter(isArchived).length;
+    drawSyncReport(model.groups.filter(group=>!isArchived(group)),model,syncStatus,syncTime);
     $('archiveCount').textContent='('+archivedCount+')';
     $('cards').replaceChildren();faceCards.clear();groupPortraits.clear();
     status(model.groups.length+' Personengruppen · '+model.ids.size+' Face-IDs · '+data.length+' Face-Treffer · Tapo-Sync: '+(syncStatus||'idle')+(enabled?'':' · Gesichtserkennung deaktiviert')+(ready?'':' · Zuordnungen werden initialisiert'));
@@ -348,6 +378,9 @@ async function render(){
       const hidden=isArchived(group);
       if(hidden&&!$('showArchived').checked)continue;
       if($('unknown').checked&&name&&!hidden)continue;
+      const comparison=compareNativeGroup(group,model);
+      const pending=comparison.filter(r=>r.state==='unknown'||r.state==='different');
+      if($('syncOnly').checked&&(!pending.length||hidden))continue;
       const card=el('article'),title=el('h2',name||'Unbekannte Person');
       if(!name)card.classList.add('unknown');
       const nativePerson=model.nativeMap.get(id),category=categoryNames[nativePerson?.tag]||nativePerson?.tag||'';
@@ -361,10 +394,11 @@ async function render(){
       placeholder.className='portraitPlaceholder';portraitNote.className='faceNote';
       groupPortraits.set(id,{ids:group.ids,img:display,placeholder,note:portraitNote});
       const nativeKnown=group.ids.some(v=>Boolean(model.nativeName(v)));
-      const state=el('span',hidden?'Archiviert':name?(nativeKnown?'Tapo + ioBroker':'Lokal zugeordnet'):'Noch nicht zugeordnet');
-      state.className='personStatus '+(hidden?'archived':name?(nativeKnown?'native':'local'):'pending');
+      const state=el('span',hidden?'Archiviert':!name?'Noch nicht zugeordnet':syncStatus!=='success'||!Number(syncTime)?'Tapo-Abgleich offen':pending.length?'Tapo-Zuordnung offen ('+pending.length+')':nativeKnown?(comparison.some(r=>r.state==='absent')?'Tapo + lokale historische IDs':'Tapo + ioBroker'):'Lokal zugeordnet');
+      state.className='personStatus '+(hidden?'archived':!name||pending.length||syncStatus!=='success'||!Number(syncTime)?'pending':nativeKnown?'native':'local');
       const management=el('details'),summary=el('summary','Person verwalten · '+group.ids.length+' Face-ID'+(group.ids.length===1?'':'s'));
       management.className='personDetails';management.append(summary);
+      for(const row of pending)management.append(el('small','Face-ID '+row.faceId+' · '+(row.state==='unknown'?'In Tapo weiterhin unbekannt':'Tapo-Name weicht ab: '+row.nativeName)));
       const input=el('input'),save=el('button','Name speichern');
       input.value=name;input.placeholder='Neuen Namen eingeben';input.maxLength=100;input.setAttribute('aria-label','Lokaler Personenname');
       const action=async(fn,button)=>{
