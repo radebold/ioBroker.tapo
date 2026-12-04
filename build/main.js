@@ -81,6 +81,7 @@ class Tapo extends utils.Adapter {
     this.on("ready", this.onReady.bind(this));
     this.on("stateChange", this.onStateChange.bind(this));
     this.on("unload", this.onUnload.bind(this));
+    this.on('message', this.onVideoMessage.bind(this));
     this.devices = {};
     this.deviceObjects = {};
     this.json2iob = new import_json2iob.default(this);
@@ -129,6 +130,7 @@ class Tapo extends utils.Adapter {
    * Is called when databases are connected and adapter received configuration.
    */
   async onReady() {
+    await this.cleanupLegacyVideos().catch(error=>this.log.warn('Legacy video cleanup: '+String(error)));
     this.setState("info.connection", false, true);
     if (this.config.interval < 0.5) {
       this.log.info("Set interval to minimum 0.5");
@@ -897,7 +899,36 @@ class Tapo extends utils.Adapter {
   faceBusy = new Set();
   eventFrameStopping = false;
   eventFrameTimers = new Map();
+  temporaryVideos = new Map();
 
+  clearTemporaryVideo(key) {
+    const item=this.temporaryVideos.get(key);
+    if(item)clearTimeout(item.timer);
+    this.temporaryVideos.delete(key);
+  }
+  onVideoMessage(obj) {
+    if(!obj?.callback || !['readEventVideo','releaseEventVideo'].includes(obj.command))return;
+    const token=String(obj.message?.token||''), device=String(obj.message?.device||'');
+    const key=device+':'+token, item=this.temporaryVideos.get(key);
+    let response;
+    if(obj.command==='releaseEventVideo'){this.clearTemporaryVideo(key);response={ok:true};}
+    else if(!item)response={error:'Temporäres Video abgelaufen. Bitte erneut laden.'};
+    else {
+      const offset=Number(obj.message?.offset);
+      if(!Number.isSafeInteger(offset)||offset<0||offset>=item.video.length)response={error:'Ungültiger Videoabschnitt'};
+      else response={data:item.video.subarray(offset,offset+256*1024).toString('base64'),total:item.video.length};
+    }
+    this.sendTo(obj.from,obj.command,response,obj.callback);
+  }
+  async cleanupLegacyVideos() {
+    const objects=await this.getAdapterObjectsAsync();
+    for(const id of Object.keys(objects)){
+      const local=id.startsWith(this.namespace+'.')?id.slice(this.namespace.length+1):id;
+      if(/^[^.]+\.faceRecognition\.eventVideos$/.test(local)){
+        await this.delObjectAsync(local,{recursive:true}).catch(error=>this.log.warn('Legacy video cleanup: '+String(error)));
+      }
+    }
+  }
   async processPendingEventFrame(deviceId, catalog) {
     const base = deviceId + '.faceRecognition';
       const pending = await this.getStateAsync(base + '.requestEventVideo');
@@ -915,11 +946,10 @@ class Tapo extends utils.Adapter {
         if(end<=start)throw new Error('No valid recording end time in event');
         const fs= require('node:fs/promises'),os=require('node:os'),path=require('node:path');
         const {execFile}=require('node:child_process'),{promisify}=require('node:util');
-        const channel=base+'.eventVideos',key=channel+'.'+start+'_'+end;
-        await this.setObjectNotExistsAsync(channel,{type:'channel',common:{name:'Event video cache'},native:{}});
-        await this.setObjectNotExistsAsync(key,{type:'state',common:{name:'Event MP4',type:'string',role:'text',read:true,write:false},native:{}});
-        let video=(await this.getStateAsync(key))?.val;
-        if(typeof video!=='string'||!video){
+        const key=deviceId+':'+token;
+        // Only one completed video per camera, retained in RAM for five minutes.
+        for(const old of this.temporaryVideos.keys())if(old.startsWith(deviceId+':'))this.clearTemporaryVideo(old);
+        {
           const dir=await fs.mkdtemp(path.join(os.tmpdir(),'tapo-video-'));
           try{
             const input=path.join(dir,'input.ts'),output=path.join(dir,'output.mp4');
@@ -942,11 +972,12 @@ class Tapo extends utils.Adapter {
             const check=await promisify(execFile)('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=codec_name:format=duration','-of','json',output],{timeout:15000,maxBuffer:1024*1024});
             const verified=JSON.parse(check.stdout);
             if(!verified.streams?.length||!(Number(verified.format?.duration)>0))throw new Error('MP4 contains no playable video ('+sizes+')');
-            video=file.toString('base64');
-            await this.setStateAsync(key,video,true);
+            if(this.eventFrameStopping)throw new Error('Adapter stopping');
+            const timer=setTimeout(()=>this.clearTemporaryVideo(key),300000);
+            this.temporaryVideos.set(key,{video:file,timer});
           }finally{await fs.rm(dir,{recursive:true,force:true});}
         }
-        await this.setStateAsync(base+'.eventVideoResult',JSON.stringify({token,status:'success',key:key.slice(base.length+1),start,end}),true);
+        await this.setStateAsync(base+'.eventVideoResult',JSON.stringify({token,status:'success',start,end}),true);
       }catch(error){
         await this.setStateAsync(base+'.eventVideoResult',JSON.stringify({token,status:'error',error:(error instanceof Error?error.message:String(error)).slice(0,500)}),true);
       }
@@ -1058,7 +1089,7 @@ class Tapo extends utils.Adapter {
       }
       const syncTime = Number((await this.getStateAsync(base + '.nativeFaceSyncTime'))?.val || 0);
       const syncState = await this.getStateAsync(base + '.nativeFaceSyncStatus');
-      if ((await this.getStateAsync(base + '.requestNativeFaceSync'))?.val === true || (Date.now() - syncTime >= 900000 && (syncState?.val !== 'error' || Date.now() - Number(syncState.ts || 0) >= 900000))) {
+      if ((await this.getStateAsync(base + '.requestNativeFaceSync'))?.val === true || (Date.now() - syncTime >= 60000 && (syncState?.val !== 'error' || Date.now() - Number(syncState.ts || 0) >= 900000))) {
         await this.setStateAsync(base + '.requestNativeFaceSync', false, true);
         await this.setStateAsync(base + '.nativeFaceSyncStatus', 'loading', true);
         try {
@@ -1475,6 +1506,7 @@ class Tapo extends utils.Adapter {
     this.eventFrameStopping = true;
     for (const timer of this.eventFrameTimers.values()) clearTimeout(timer);
     this.eventFrameTimers.clear();
+    for(const key of this.temporaryVideos.keys())this.clearTemporaryVideo(key);
     try {
       this.setState("info.connection", false, true);
       this.refreshTimeout && clearTimeout(this.refreshTimeout);
