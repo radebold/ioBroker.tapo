@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.23",
+    "version": "0.6.13-beta.24",
     "news": {
       "0.6.13-beta.11": {
         "de": "Erweiterte lesende Gesichtsdatenbank-Diagnose",
@@ -334,6 +334,10 @@
       "0.6.13-beta.18": {
         "de": "Automatischer dauerhafter Gesichtsbildspeicher mit Fortschritt und Unbekannt-Filter",
         "en": "Automatic persistent face image cache with progress and unknown face filtering"
+      },
+      "0.6.13-beta.24": {
+        "de": "Begrenzte Videobitrate und Auflösung, FFprobe-Prüfung und eindeutige Größenfehler",
+        "en": "Bounded video bitrate and resolution, FFprobe validation and explicit size errors"
       },
       "0.6.13-beta.23": {
         "de": "Experimenteller SD-Videoabruf mit FFmpeg, Videoplayer und Versionsanzeige",
