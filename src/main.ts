@@ -932,50 +932,43 @@ class Tapo extends utils.Adapter {
 
   private async processPendingEventFrame(deviceId: string, catalog: any[]): Promise<void> {
     const base = deviceId + '.faceRecognition';
-      // Experimental event thumbnails: separate from lastImage and face IDs.
-      // Successful images survive restarts.
-      const pending = await this.getStateAsync(base + '.requestEventFrame');
-      const seriesRaw = pending && !pending.ack ? String(pending.val || '') : '';
-      if (seriesRaw) {
-        let job = JSON.parse('{}');
-        try { job = JSON.parse(seriesRaw); } catch { /* reject malformed input */ }
-        const eventTime = Number(job?.eventTime), offset = Number(job?.offset), token = String(job?.token || '');
-        const valid = Number.isSafeInteger(eventTime) && eventTime > 0 && Number.isSafeInteger(offset) && offset >= 0 && offset <= 60 &&
-          /^[a-zA-Z0-9_-]{1,80}$/.test(token) && catalog.some((e: any) => e.startTime === eventTime);
-        await this.setStateAsync(base + '.eventFrameResult', JSON.stringify({token,eventTime,offset,status:'loading'}), true);
-        await this.setStateAsync(base + '.requestEventFrame', '', true);
-        let result = {status:'error',error:'Invalid event or offset'};
-        if (valid && (await this.getStateAsync(base + '.enabled'))?.val === true && this.deviceObjects[deviceId]?.getRecordingSnapshot) {
-          const channel = base + '.eventFrames', path = channel + '.' + eventTime + '_' + offset;
-          try {
-            await this.setObjectNotExistsAsync(channel, {type:'channel',common:{name:'Experimental event frame cache'},native:{}});
-            await this.setObjectNotExistsAsync(path, {type:'state',common:{name:'Event '+eventTime+' +'+offset+'s',type:'string',role:'text',read:true,write:false},native:{}});
-            let cached = JSON.parse('{}');
-            try { cached = JSON.parse(String((await this.getStateAsync(path))?.val || '{}')); } catch { /* damaged cache */ }
-            if (cached?.status === 'success' && typeof cached.image === 'string' && cached.image.startsWith('/9j/')) {
-              result = {status:'success',error:''};
-            } else if (cached?.status === 'error' && Number(cached.retryAt) > Date.now()) {
-              result = {status:'error',error:String(cached.error || 'Retry cooldown')};
-            } else {
-              try {
-                let image = '';
-                if (offset === 0 && (await this.getStateAsync(base + '.lastImageTimestamp'))?.val === eventTime * 1000) {
-                  const existing = (await this.getStateAsync(base + '.lastImage'))?.val;
-                  if (typeof existing === 'string' && existing.startsWith('/9j/')) image = existing;
-                }
-                if (!image) image = (await this.deviceObjects[deviceId].getRecordingSnapshot(eventTime + offset)).toString('base64');
-                if (!image.startsWith('/9j/') || image.length > 6 * 1024 * 1024) throw new Error('Invalid or oversized event JPEG');
-                await this.setStateAsync(path,JSON.stringify({status:'success',image,requestedAt:eventTime+offset,updatedAt:Date.now()}),true);
-                result = {status:'success',error:''};
-              } catch (error) {
-                const message = (error instanceof Error ? error.message : String(error)).slice(0,300);
-                result = {status:'error',error:message};
-                await this.setStateAsync(path,JSON.stringify({...result,retryAt:Date.now()+900000}),true);
-              }
-            }
-          } catch (error) { result = {status:'error',error:(error instanceof Error ? error.message : String(error)).slice(0,300)}; }
+      const pending = await this.getStateAsync(base + '.requestEventVideo');
+      if (!pending || pending.ack || !pending.val) return;
+      let job = JSON.parse('{}');
+      try {job=JSON.parse(String(pending.val));}catch{}
+      const token=String(job?.token||''), start=Number(job?.eventTime);
+      await this.setStateAsync(base+'.requestEventVideo','',true);
+      await this.setStateAsync(base+'.eventVideoResult',JSON.stringify({token,status:'loading'}),true);
+      try {
+        const matches=catalog.filter(e=>e.startTime===start);
+        if(!/^[a-zA-Z0-9_-]{1,80}$/.test(token)||!Number.isSafeInteger(start)||!matches.length)throw new Error('Invalid event');
+        if((await this.getStateAsync(base+'.enabled'))?.val!==true)throw new Error('Face recognition disabled');
+        const end=Math.min(start+120,Math.max(...matches.map(e=>Number(e.endTime)||start)));
+        if(end<=start)throw new Error('No valid recording end time in event');
+        const fs= require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+        const {execFile}=require('node:child_process'),{promisify}=require('node:util');
+        const channel=base+'.eventVideos',key=channel+'.'+start+'_'+end;
+        await this.setObjectNotExistsAsync(channel,{type:'channel',common:{name:'Event video cache'},native:{}});
+        await this.setObjectNotExistsAsync(key,{type:'state',common:{name:'Event MP4',type:'string',role:'text',read:true,write:false},native:{}});
+        let video=(await this.getStateAsync(key))?.val;
+        if(typeof video!=='string'||!video){
+          const dir=await fs.mkdtemp(path.join(os.tmpdir(),'tapo-video-'));
+          try{
+            const input=path.join(dir,'input.ts'),output=path.join(dir,'output.mp4');
+            // Check dependency before requesting camera data.
+            await promisify(execFile)('ffmpeg',['-version'],{timeout:10000}).catch(()=>{throw new Error('FFmpeg not available on ioBroker host')});
+            const data=await this.deviceObjects[deviceId].getRecordingSnapshot(start,'',end);
+            await fs.writeFile(input,data);
+            await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-y','-i',input,'-map','0:v:0','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-an','-movflags','+faststart',output],{timeout:90000,maxBuffer:1024*1024});
+            const file=await fs.readFile(output);
+            if(!file.length||file.length>12*1024*1024)throw new Error('MP4 exceeds 12 MiB cache limit or is empty');
+            video=file.toString('base64');
+            await this.setStateAsync(key,video,true);
+          }finally{await fs.rm(dir,{recursive:true,force:true});}
         }
-        await this.setStateAsync(base + '.eventFrameResult', JSON.stringify({token,eventTime,offset,...result}), true);
+        await this.setStateAsync(base+'.eventVideoResult',JSON.stringify({token,status:'success',key:key.slice(base.length+1),start,end}),true);
+      }catch(error){
+        await this.setStateAsync(base+'.eventVideoResult',JSON.stringify({token,status:'error',error:(error instanceof Error?error.message:String(error)).slice(0,500)}),true);
       }
   }
 
@@ -988,12 +981,12 @@ class Tapo extends utils.Adapter {
       await this.processPendingEventFrame(deviceId, Array.isArray(raw) ? raw : []);
     } catch (error) {
       // State failures must not produce repeated log messages.
-      const pending = await this.getStateAsync(base + '.requestEventFrame').catch(() => null);
+      const pending = await this.getStateAsync(base + '.requestEventVideo').catch(() => null);
       if (pending && !pending.ack && pending.val) {
         let job = JSON.parse('{}');
         try { job = JSON.parse(String(pending.val)); } catch {}
-        await this.setStateAsync(base + '.requestEventFrame', '', true).catch(() => undefined);
-        await this.setStateAsync(base + '.eventFrameResult', JSON.stringify({token:job?.token,status:'error',error:String(error).slice(0,300)}),true).catch(() => undefined);
+        await this.setStateAsync(base + '.requestEventVideo', '', true).catch(() => undefined);
+        await this.setStateAsync(base + '.eventVideoResult', JSON.stringify({token:job?.token,status:'error',error:String(error).slice(0,300)}),true).catch(() => undefined);
       }
     } finally {
       this.faceBusy.delete(deviceId);
@@ -1002,7 +995,7 @@ class Tapo extends utils.Adapter {
   }
   private async schedulePendingEventFrame(deviceId: string): Promise<void> {
     if (this.eventFrameStopping || this.faceBusy.has(deviceId) || this.eventFrameTimers.has(deviceId)) return;
-    const pending = await this.getStateAsync(deviceId + '.faceRecognition.requestEventFrame').catch(() => null);
+    const pending = await this.getStateAsync(deviceId + '.faceRecognition.requestEventVideo').catch(() => null);
     if (!pending || pending.ack || !pending.val || this.eventFrameStopping || this.faceBusy.has(deviceId) || this.eventFrameTimers.has(deviceId)) return;
     const timer = setTimeout(() => {
       this.eventFrameTimers.delete(deviceId);
@@ -1051,8 +1044,8 @@ class Tapo extends utils.Adapter {
         ['snapshotStatus', 'string', false, 'idle'],
         ['snapshotError', 'string', false, ''],
         ['requestSnapshot', 'number', true, 0],
-        ['requestEventFrame', 'string', true, ''],
-        ['eventFrameResult', 'string', false, '{}'],
+        ['requestEventVideo', 'string', true, ''],
+        ['eventVideoResult', 'string', false, '{}'],
         ['requestHistory', 'boolean', true, false],
         ['requestFaceApiProbe', 'boolean', true, false],
         ['faceApiProbeStatus', 'string', false, 'idle'],
@@ -1261,7 +1254,7 @@ class Tapo extends utils.Adapter {
       const manualId = String((await this.getStateAsync(base + '.requestFaceImage'))?.val || '');
       const automatic = (await this.getStateAsync(base + '.autoFaceImages'))?.val === true;
       const isManual = validId(manualId);
-      const candidate = isManual ? manualId : automatic && !target && !(await this.getStateAsync(base + '.requestEventFrame'))?.val ? ids.find(id=>index[id]?.status!=='success' && Number(index[id]?.retryAt || 0)<=Date.now()) : undefined;
+      const candidate = isManual ? manualId : automatic && !target && !(await this.getStateAsync(base + '.requestEventVideo'))?.val ? ids.find(id=>index[id]?.status!=='success' && Number(index[id]?.retryAt || 0)<=Date.now()) : undefined;
       if (candidate) {
         if (isManual) {
           await this.setStateAsync(base + '.faceImageStatus','loading',true);
@@ -1547,7 +1540,7 @@ class Tapo extends utils.Adapter {
       if (!state.ack) {
         const deviceId = id.split('.')[2];
         const command = id.split('.')[4];
-        if (id.split('.')[3] === 'faceRecognition' && command === 'requestEventFrame' && state.val) {
+        if (id.split('.')[3] === 'faceRecognition' && command === 'requestEventVideo' && state.val) {
           await this.schedulePendingEventFrame(deviceId);
           return;
         }
