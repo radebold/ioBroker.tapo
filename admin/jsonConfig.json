@@ -178,7 +178,7 @@
       "items": {
         "_personManager": {
           "type": "iframe",
-          "url": "/adapter/tapo/tab.html?embedded=1",
+          "url": "/adapter/tapo/tab.html?embedded=1&v=29",
           "allowFullscreen": true,
           "loading": "lazy",
           "reloadOnShow": false,
@@ -188,7 +188,7 @@
           "xl": 12,
           "xs": 12,
           "newLine": true,
-          "height": "75vh"
+          "height": 750
         }
       }
     }
