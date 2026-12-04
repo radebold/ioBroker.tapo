@@ -178,9 +178,9 @@
       "items": {
         "_personManager": {
           "type": "iframe",
-          "url": "/adapter/tapo/tab.html?embedded=1&v=29",
+          "url": "/adapter/tapo/tab.html?embedded=1&v=30",
           "allowFullscreen": true,
-          "loading": "lazy",
+          "loading": "eager",
           "reloadOnShow": false,
           "sm": 12,
           "md": 12,
@@ -188,7 +188,18 @@
           "xl": 12,
           "xs": 12,
           "newLine": true,
-          "height": 750
+          "height": 750,
+          "frameBorder": 0,
+          "style": {
+            "height": "calc(100vh - 190px)",
+            "minHeight": 360,
+            "width": "100%"
+          },
+          "controlStyle": {
+            "height": "calc(100vh - 190px)",
+            "minHeight": 360,
+            "width": "100%"
+          }
         }
       }
     }
