@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.21",
+    "version": "0.6.13-beta.22",
     "news": {
       "0.6.13-beta.11": {
         "de": "Erweiterte lesende Gesichtsdatenbank-Diagnose",
@@ -334,6 +334,10 @@
       "0.6.13-beta.18": {
         "de": "Automatischer dauerhafter Gesichtsbildspeicher mit Fortschritt und Unbekannt-Filter",
         "en": "Automatic persistent face image cache with progress and unknown face filtering"
+      },
+      "0.6.13-beta.22": {
+        "de": "Unbekannte Personen lokal archivieren und wiederherstellen; Herkunft der Face-IDs anzeigen",
+        "en": "Archive and restore unknown persons locally; display face ID origin"
       },
       "0.6.13-beta.21": {
         "de": "Sofortiger Ereignisbildabruf, großer Bilddialog und sichtbare Fehlerdetails",
