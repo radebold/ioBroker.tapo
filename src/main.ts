@@ -1058,6 +1058,7 @@ class Tapo extends utils.Adapter {
         ['faceDatabase', 'string', true, '{}'],
         ['faceLinks', 'string', true, ''],
         ['archivedFaceIds', 'string', true, '{}'],
+        ['localPersonPortraits', 'string', true, '{}'],
         ['lastPersonId', 'string', false, ''],
         ['nativeFaces', 'string', false, '[]'],
         ['faceActivity', 'string', false, '{}'],
