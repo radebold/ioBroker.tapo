@@ -959,9 +959,21 @@ class Tapo extends utils.Adapter {
             await promisify(execFile)('ffmpeg',['-version'],{timeout:10000}).catch(()=>{throw new Error('FFmpeg not available on ioBroker host')});
             const data=await this.deviceObjects[deviceId].getRecordingSnapshot(start,'',end);
             await fs.writeFile(input,data);
-            await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-y','-i',input,'-map','0:v:0','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-an','-movflags','+faststart',output],{timeout:90000,maxBuffer:1024*1024});
+            if(!data.length)throw new Error('Camera returned empty MPEG-TS');
+            const probe=await promisify(execFile)('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=codec_name,width,height:format=duration','-of','json',input],{timeout:15000,maxBuffer:1024*1024});
+            const meta=JSON.parse(probe.stdout);
+            if(!meta.streams?.length)throw new Error('MPEG-TS contains no video stream');
+            const duration=Number(meta.format?.duration);
+            const seconds=Number.isFinite(duration)&&duration>0?Math.max(duration,end-start):end-start;
+            const bitrate=Math.max(150,Math.min(1800,Math.floor(8*1024*1024*8/seconds/1000)));
+            await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-y','-i',input,'-map','0:v:0','-vf','scale=w=min(1280\\,iw):h=-2','-c:v','libx264','-preset','veryfast','-b:v',bitrate+'k','-maxrate',bitrate+'k','-bufsize',bitrate*2+'k','-pix_fmt','yuv420p','-an','-movflags','+faststart',output],{timeout:90000,maxBuffer:1024*1024});
             const file=await fs.readFile(output);
-            if(!file.length||file.length>12*1024*1024)throw new Error('MP4 exceeds 12 MiB cache limit or is empty');
+            const sizes='TS '+(data.length/1048576).toFixed(2)+' MiB, MP4 '+(file.length/1048576).toFixed(2)+' MiB, duration '+seconds.toFixed(1)+' s';
+            if(!file.length)throw new Error('MP4 is empty ('+sizes+')');
+            if(file.length>12*1024*1024)throw new Error('MP4 exceeds 12 MiB cache limit ('+sizes+')');
+            const check=await promisify(execFile)('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=codec_name:format=duration','-of','json',output],{timeout:15000,maxBuffer:1024*1024});
+            const verified=JSON.parse(check.stdout);
+            if(!verified.streams?.length||!(Number(verified.format?.duration)>0))throw new Error('MP4 contains no playable video ('+sizes+')');
             video=file.toString('base64');
             await this.setStateAsync(key,video,true);
           }finally{await fs.rm(dir,{recursive:true,force:true});}
