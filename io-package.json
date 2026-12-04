@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.29",
+    "version": "0.6.13-beta.30",
     "messagebox": true,
     "news": {
       "0.6.13-beta.11": {
@@ -335,6 +335,10 @@
       "0.6.13-beta.18": {
         "de": "Automatischer dauerhafter Gesichtsbildspeicher mit Fortschritt und Unbekannt-Filter",
         "en": "Automatic persistent face image cache with progress and unknown face filtering"
+      },
+      "0.6.13-beta.30": {
+        "de": "Responsive iframe-Höhe, Scrollen auf Smartphones und Vollansicht als Alternative",
+        "en": "Responsive iframe height, mobile scrolling and full-view fallback"
       },
       "0.6.13-beta.29": {
         "de": "Admin-Socket Initialisierung, Verbindungsdiagnose und korrigierte iframe-Höhe",
