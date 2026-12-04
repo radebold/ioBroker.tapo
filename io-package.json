@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.27",
+    "version": "0.6.13-beta.28",
     "messagebox": true,
     "news": {
       "0.6.13-beta.11": {
@@ -335,6 +335,10 @@
       "0.6.13-beta.18": {
         "de": "Automatischer dauerhafter Gesichtsbildspeicher mit Fortschritt und Unbekannt-Filter",
         "en": "Automatic persistent face image cache with progress and unknown face filtering"
+      },
+      "0.6.13-beta.28": {
+        "de": "Personenverwaltung als zusätzlicher Reiter in der Instanzkonfiguration (Admin ab 7.7.28)",
+        "en": "Face management as additional instance configuration tab (Admin 7.7.28 or later)"
       },
       "0.6.13-beta.27": {
         "de": "Rein lokale Personen löschen oder archivieren, native Tapo-Einträge schützen",
