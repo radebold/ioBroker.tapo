@@ -4,13 +4,13 @@ body{font:15px system-ui,sans-serif;margin:20px;background:#f4f6f8;color:#243244
 #cacheBar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:8px 0;font-size:13px}#cacheBar progress{width:180px;max-width:100%;accent-color:#27894e}#cards{align-items:start;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}article.unknown{border:2px solid #d99032}article img.facePortrait{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#8593a31a;margin:0 0 10px}article img[hidden]{display:none}article .faceNote{font-size:12px;margin:6px 0}article button{margin:2px 4px 2px 0}
 #cards{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}article{padding:10px}article h2{font-size:16px;margin-bottom:6px}article img.facePortrait{max-height:180px;object-fit:contain}article .faceNote:empty,article .actionMessage:empty{display:none}article .faceNote{margin:4px 0;color:inherit;opacity:.8}article button,article select,article input{font-size:13px;padding:6px;margin:4px 0}article button{margin-right:4px}article .personDetails{margin:8px 0;border-top:1px solid #8794a255;padding-top:6px}article summary{font-size:13px;cursor:pointer}article .member{padding:8px 0;border-top:1px solid #8794a255;margin-top:6px}article .member small{display:block;overflow-wrap:anywhere}article .aliasMember img.facePortrait{max-height:110px;margin:5px 0}article .nameBox,article .assignBox{margin:4px 0}article .actionMessage{color:#d97706}article .member button{font-size:12px}
 .eventSeriesGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:6px 0}.eventSeriesGrid>div{min-width:0;border:1px solid #8794a255;border-radius:6px;padding:4px}.eventSeriesGrid small{display:block;font-size:11px;overflow-wrap:anywhere}.eventSeriesGrid img{margin:4px 0}.seriesNote{font-size:11px}article details>summary{cursor:pointer}
-.seriesDialog{width:min(1100px,94vw);max-width:94vw;max-height:90vh;overflow:auto;box-sizing:border-box;border-radius:12px;padding:16px}.seriesDialog .eventSeriesGrid{grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.seriesDialog .eventSeriesGrid img{width:100%;height:auto;cursor:zoom-in;border-radius:6px}.seriesDialog .eventSeriesGrid img[hidden]{display:none}.seriesDialog .eventSeriesGrid small{font-size:13px}.seriesDialog .seriesNote{font-size:13px}.seriesDialog input{width:85px;margin:6px}.seriesDialog .seriesError{color:#ffb579;white-space:pre-wrap}.seriesDialog header{justify-content:space-between;margin-bottom:10px}.seriesDialog button{margin:4px}</style></head><body><header><h1>Tapo Personenverwaltung <small style="font-size:12px;opacity:.75">0.6.13-beta.25</small></h1><select id="camera" aria-label="Kamera"></select><button id="sync">Personendatenbank synchronisieren</button><button id="refresh">Aktualisieren</button><button id="scan">24 Stunden abfragen</button><label><input id="unknown" type="checkbox"> Nur ohne Namen</label><label><input id="showArchived" type="checkbox"> Archivierte Personen anzeigen <span id="archiveCount"></span></label></header><div id="status" role="status"></div><div id="cacheBar"><label><input id="autoImages" type="checkbox" checked> Gesichtsbilder automatisch laden</label><progress id="cacheProgress" max="1" value="0"></progress><span id="cacheInfo" role="status">Bildspeicher wird gelesen …</span></div><details id="activity"><summary>Live-Erkennung &amp; Diagnose</summary><div id="activityControls"><label><input id="activityCurrent" type="checkbox" checked> Nur letzte Kameraabfrage</label><button id="activityRefresh">Jetzt aktualisieren</button><button id="activityCopy">Diagnose kopieren</button></div><div id="activityInfo" role="status">Noch keine Daten.</div><div class="scroll"><table><thead><tr><th>Ereigniszeit</th><th>Name</th><th>Face-ID</th><th>Erstmals gesehen</th><th>Zuletzt gesehen</th><th>Abfragen</th><th>Status</th></tr></thead><tbody id="activityRows"></tbody></table></div></details><main id="cards"></main><script>
+.seriesDialog{width:min(1100px,94vw);max-width:94vw;max-height:90vh;overflow:auto;box-sizing:border-box;border-radius:12px;padding:16px}.seriesDialog .eventSeriesGrid{grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.seriesDialog .eventSeriesGrid img{width:100%;height:auto;cursor:zoom-in;border-radius:6px}.seriesDialog .eventSeriesGrid img[hidden]{display:none}.seriesDialog .eventSeriesGrid small{font-size:13px}.seriesDialog .seriesNote{font-size:13px}.seriesDialog input{width:85px;margin:6px}.seriesDialog .seriesError{color:#ffb579;white-space:pre-wrap}.seriesDialog header{justify-content:space-between;margin-bottom:10px}.seriesDialog button{margin:4px}.portraitPlaceholder{display:grid;place-items:center;min-height:100px;border-radius:8px;background:#8794a222;color:inherit;font-size:12px;margin:6px 0}.portraitPlaceholder[hidden]{display:none}.personStatus{display:block;width:fit-content;padding:3px 7px;border-radius:6px;font-size:11px;font-weight:600;margin:6px 0}.personStatus.native{background:#166534;color:#fff}.personStatus.local{background:#1d4ed8;color:#fff}.personStatus.pending{background:#92400e;color:#fff}.personStatus.archived{background:#64748b;color:#fff}</style></head><body><header><h1>Tapo Personenverwaltung <small style="font-size:12px;opacity:.75">0.6.13-beta.26</small></h1><select id="camera" aria-label="Kamera"></select><button id="sync">Personendatenbank synchronisieren</button><button id="refresh">Aktualisieren</button><button id="scan">24 Stunden abfragen</button><label><input id="unknown" type="checkbox"> Nur ohne Namen</label><label><input id="showArchived" type="checkbox"> Archivierte Personen anzeigen <span id="archiveCount"></span></label></header><div id="status" role="status"></div><div id="cacheBar"><label><input id="autoImages" type="checkbox" checked> Gesichtsbilder automatisch laden</label><progress id="cacheProgress" max="1" value="0"></progress><span id="cacheInfo" role="status">Bildspeicher wird gelesen …</span></div><details id="activity"><summary>Live-Erkennung &amp; Diagnose</summary><div id="activityControls"><label><input id="activityCurrent" type="checkbox" checked> Nur letzte Kameraabfrage</label><button id="activityRefresh">Jetzt aktualisieren</button><button id="activityCopy">Diagnose kopieren</button></div><div id="activityInfo" role="status">Noch keine Daten.</div><div class="scroll"><table><thead><tr><th>Ereigniszeit</th><th>Name</th><th>Face-ID</th><th>Erstmals gesehen</th><th>Zuletzt gesehen</th><th>Abfragen</th><th>Status</th></tr></thead><tbody id="activityRows"></tbody></table></div></details><main id="cards"></main><script>
 'use strict';
 const $=id=>document.getElementById(id);
 const status=t=>{$('status').textContent=t};
 const socket=typeof window.io?.connect==='function'?window.io.connect():typeof window.io==='function'?window.io():null;
 let base='',generation=0,busy=false;
-const faceCards=new Map();let cacheReading=false;
+const faceCards=new Map(),groupPortraits=new Map();let cacheReading=false;
 const imageCache=new Map();
 function remember(key,image){imageCache.delete(key);imageCache.set(key,image);while(imageCache.size>24)imageCache.delete(imageCache.keys().next().value);}
 
@@ -52,7 +52,7 @@ async function refreshFaceCache(){
   if(!base||cacheReading)return;
   const b=base,g=generation;cacheReading=true;
   try{
-    const [raw,progress,automatic]=await Promise.all(['faceImageCacheIndex','faceImageCacheProgress','autoFaceImages'].map(k=>read(b+'.'+k)));
+    const [raw,progress,automatic,localRaw]=await Promise.all(['faceImageCacheIndex','faceImageCacheProgress','autoFaceImages','localPersonPortraits'].map(k=>read(b+'.'+k)));
     if(b!==base||g!==generation)return;
     const index=parse(raw,{}),p=parse(progress,{});
     $('autoImages').checked=automatic!==false;
@@ -74,6 +74,24 @@ async function refreshFaceCache(){
       }else if(!card.version&&item?.status==='error'){
         card.note.textContent='Bildabruf fehlgeschlagen – erneuter Versuch später';card.note.title=item.error||'';
       }
+    }
+    const local=parse(localRaw,{})||{};
+    for(const [id,p] of groupPortraits){
+      const ids=p.ids;
+      let image='',description='';
+      for(const member of ids){
+        const value=local[member];
+        if(typeof value==='string'&&value.startsWith('/9j/')){image='data:image/jpeg;base64,'+value;description='Lokal ausgewähltes Personenbild';break}
+      }
+      if(!image)for(const member of ids){
+        const candidate=faceCards.get(member);
+        if(candidate&&!candidate.img.hidden&&candidate.img.src.startsWith('data:image/jpeg;base64,')){
+          image=candidate.img.src;description=member===id?'Gesichtsbild gespeichert':'Gesichtsbild einer zugeordneten Face-ID';break
+        }
+      }
+      if(image){if(p.img.src!==image)p.img.src=image;p.img.hidden=false;p.placeholder.hidden=true;}
+      else {p.img.hidden=true;p.img.removeAttribute('src');p.placeholder.hidden=false;description='Kein Personenbild verfügbar';}
+      p.note.textContent=description;
     }
   }catch(e){if(b===base&&g===generation)$('cacheInfo').textContent='Bildspeicher: '+e.message}finally{cacheReading=false}
 }
@@ -156,18 +174,48 @@ function createFacePortrait(b,id){
   faceCards.set(id,{img:portrait,note,button,version:0});
   return {portrait,note,button};
 }
-function eventVideo(b,select){
+function eventVideo(b,select,group){
   const open=el('button','Ereignisvideo laden');
   open.onclick=async()=>{
     if(busy)return;busy=true;open.disabled=true;
-    const t=Number(select.value),dialog=el('dialog'),header=el('header'),close=el('button','Schließen'),msg=el('p'),video=el('video'),capture=el('button','Einzelbild herunterladen');
-    dialog.className='seriesDialog';video.controls=true;video.playsInline=true;video.style.width='100%';video.style.maxHeight='65vh';video.hidden=true;capture.disabled=true;
-    header.append(el('strong','Ereignisvideo · '+formatTime(t*1000)),close);dialog.append(header,msg,video,capture);document.body.append(dialog);dialog.showModal();
+    const t=Number(select.value),dialog=el('dialog'),header=el('header'),close=el('button','Schließen'),msg=el('p'),video=el('video'),capture=el('button','Einzelbild herunterladen'),portrait=el('button','Als Personenbild übernehmen');
+    dialog.className='seriesDialog';video.controls=true;video.playsInline=true;video.style.width='100%';video.style.maxHeight='65vh';video.hidden=true;capture.disabled=true;portrait.disabled=true;
+    header.append(el('strong','Ereignisvideo · '+formatTime(t*1000)),close);dialog.append(header,msg,video,capture,portrait);document.body.append(dialog);dialog.showModal();
     let url='',closed=false;
     const token=Date.now().toString(36)+'_'+Math.random().toString(36).slice(2),instance=b.split('.').slice(0,2).join('.'),device=b.split('.')[2];
     const transfer=(command,offset=0)=>new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('Video-Transfer: Zeitüberschreitung')),15000);socket.emit('sendTo',instance,command,{token,device,offset},result=>{clearTimeout(timeout);if(!result||result.error)reject(Error(result?.error||'Keine Videoantwort'));else resolve(result)})});
     close.onclick=()=>dialog.close();dialog.onclose=()=>{closed=true;video.pause();video.removeAttribute('src');video.load();if(url)URL.revokeObjectURL(url);transfer('releaseEventVideo').catch(()=>{});dialog.remove()};
     capture.onclick=()=>{if(!video.videoWidth)return;video.pause();const canvas=el('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.getContext('2d').drawImage(video,0,0);canvas.toBlob(blob=>{if(!blob)return;const u=URL.createObjectURL(blob),a=el('a');a.href=u;a.download='tapo-'+t+'-'+Math.round(video.currentTime)+'.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)},'image/jpeg',.92)};
+    portrait.onclick=()=>{
+      if(!video.videoWidth)return;
+      video.pause();
+      const panel=el('dialog'),heading=el('strong','Bildausschnitt für '+(group.name||'unbekannte Person')),hint=el('p','Mit der Maus oder dem Finger einen Ausschnitt um das Gesicht ziehen.'),canvas=el('canvas'),preview=el('canvas'),save=el('button','Ausgewählten Ausschnitt speichern'),cancel=el('button','Abbrechen'),feedback=el('p');
+      panel.className='seriesDialog';canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.style.width='100%';canvas.style.maxHeight='58vh';canvas.style.objectFit='contain';canvas.style.touchAction='none';canvas.style.cursor='crosshair';preview.style.maxWidth='160px';save.disabled=true;
+      const frame=el('canvas');frame.width=canvas.width;frame.height=canvas.height;frame.getContext('2d').drawImage(video,0,0);
+      const ctx=canvas.getContext('2d');let start=null,rect=null;
+      function point(e){const r=canvas.getBoundingClientRect(),scale=Math.min(r.width/canvas.width,r.height/canvas.height);return {x:Math.max(0,Math.min(canvas.width,(e.clientX-r.left-(r.width-canvas.width*scale)/2)/scale)),y:Math.max(0,Math.min(canvas.height,(e.clientY-r.top-(r.height-canvas.height*scale)/2)/scale))}}
+      function draw(){ctx.drawImage(frame,0,0);if(rect){ctx.strokeStyle='#38d8ff';ctx.lineWidth=3;ctx.strokeRect(rect.x,rect.y,rect.w,rect.h)}}
+      function select(e){const p=point(e);rect={x:Math.min(start.x,p.x),y:Math.min(start.y,p.y),w:Math.abs(p.x-start.x),h:Math.abs(p.y-start.y)};draw();save.disabled=rect.w<16||rect.h<16;}
+      canvas.onpointerdown=e=>{start=point(e);rect=null;canvas.setPointerCapture(e.pointerId);draw();save.disabled=true;};
+      canvas.onpointermove=e=>{if(start)select(e)};
+      canvas.onpointerup=e=>{if(!start)return;select(e);start=null;if(!save.disabled){const ratio=Math.min(1,320/Math.max(rect.w,rect.h));preview.width=Math.max(1,Math.round(rect.w*ratio));preview.height=Math.max(1,Math.round(rect.h*ratio));preview.getContext('2d').drawImage(frame,rect.x,rect.y,rect.w,rect.h,0,0,preview.width,preview.height)}};
+      canvas.onpointercancel=()=>{start=null;save.disabled=true;};
+      save.onclick=async()=>{
+        if(!rect||save.disabled||!preview.width)return;
+        if(!confirm('Diesen Ausschnitt nur lokal als Personenbild speichern?'))return;
+        save.disabled=true;
+        try{
+          const raw=await read(b+'.localPersonPortraits'),map=JSON.parse(raw);
+          if(!map||typeof map!=='object'||Array.isArray(map)||!validId(group.id))throw Error('Ungültiger Personenbildspeicher');
+          const image=preview.toDataURL('image/jpeg',.88).split(',')[1];
+          if(!image.startsWith('/9j/')||image.length>300000)throw Error('Personenbild zu groß oder ungültig');
+          map[group.id]=image;await write(b+'.localPersonPortraits',JSON.stringify(map));
+          const verified=parse(await read(b+'.localPersonPortraits'),{});if(verified[group.id]!==image)throw Error('Speicherung nicht bestätigt');
+          panel.close();msg.textContent='Lokales Personenbild gespeichert. Das Video wird nicht dauerhaft gespeichert.';await refreshFaceCache();
+        }catch(e){feedback.textContent=e.message;save.disabled=false}
+      };
+      cancel.onclick=()=>panel.close();panel.onclose=()=>panel.remove();panel.append(heading,hint,canvas,preview,save,cancel,feedback);document.body.append(panel);draw();panel.showModal();
+    };
     try{
       if(await read(b+'.requestEventVideo'))throw Error('Eine Videoanforderung läuft bereits.');
       msg.textContent='Video wird von der Kamera geladen und konvertiert …';
@@ -185,7 +233,7 @@ function eventVideo(b,select){
         }
         url=URL.createObjectURL(new Blob(chunks,{type:'video/mp4'}));await transfer('releaseEventVideo').catch(()=>{});
         if(closed){URL.revokeObjectURL(url);return}
-        video.src=url;video.hidden=false;video.onloadeddata=()=>{capture.disabled=false};video.onerror=()=>{msg.textContent='Browser kann MP4 nicht abspielen'};msg.textContent='Video verfügbar · zum gewünschten Zeitpunkt springen und Einzelbild herunterladen.';return;
+        video.src=url;video.hidden=false;video.onloadeddata=()=>{capture.disabled=false;portrait.disabled=false};video.onerror=()=>{msg.textContent='Browser kann MP4 nicht abspielen'};msg.textContent='Video verfügbar · zum gewünschten Zeitpunkt springen und Einzelbild herunterladen.';return;
       }
       throw Error('Zeitüberschreitung beim Videoabruf');
     }catch(e){if(!closed)msg.textContent=e.message}finally{busy=false;open.disabled=false}
@@ -217,7 +265,7 @@ function eventControls(b,group){
       throw Error('Bildabruf noch nicht abgeschlossen');
     }catch(e){msg.textContent=e.message}finally{busy=false;load.disabled=false}
   };
-  wrap.append(select,load,msg,img,eventVideo(b,select));return wrap;
+  wrap.append(select,load,msg,img,eventVideo(b,select,group));return wrap;
 }
 async function archiveGroup(b,ids,archive){
   const raw=await read(b+'.archivedFaceIds');
@@ -240,7 +288,7 @@ async function render(){
     const isArchived=group=>group.ids.every(id=>Object.prototype.hasOwnProperty.call(archived,id));
     const archivedCount=model.groups.filter(isArchived).length;
     $('archiveCount').textContent='('+archivedCount+')';
-    $('cards').replaceChildren();faceCards.clear();
+    $('cards').replaceChildren();faceCards.clear();groupPortraits.clear();
     status(model.groups.length+' Personengruppen · '+model.ids.size+' Face-IDs · '+data.length+' Face-Treffer · Tapo-Sync: '+(syncStatus||'idle')+(enabled?'':' · Gesichtserkennung deaktiviert')+(ready?'':' · Zuordnungen werden initialisiert'));
     for(const group of model.groups){
       const id=group.id,name=group.name;
@@ -255,6 +303,13 @@ async function render(){
       if(hidden){card.style.opacity='.8';title.textContent+=' · Archiviert';}
       const meta=el('small',group.ids.length+' Face-ID'+(group.ids.length===1?'':'s')+' · '+count+' Aufnahme'+(count===1?'':'n')+(category?' · '+category:''));
       const main=createFacePortrait(b,id),msg=el('p');msg.className='actionMessage';
+      const display=el('img'),placeholder=el('div','Kein Personenbild'),portraitNote=el('p');
+      display.className='facePortrait';display.hidden=true;display.alt='Personenbild';display.onclick=()=>zoomImage(display);
+      placeholder.className='portraitPlaceholder';portraitNote.className='faceNote';
+      groupPortraits.set(id,{ids:group.ids,img:display,placeholder,note:portraitNote});
+      const nativeKnown=group.ids.some(v=>Boolean(model.nativeName(v)));
+      const state=el('span',hidden?'Archiviert':name?(nativeKnown?'Tapo + ioBroker':'Lokal zugeordnet'):'Noch nicht zugeordnet');
+      state.className='personStatus '+(hidden?'archived':name?(nativeKnown?'native':'local'):'pending');
       const management=el('details'),summary=el('summary','Person verwalten · '+group.ids.length+' Face-ID'+(group.ids.length===1?'':'s'));
       management.className='personDetails';management.append(summary);
       const input=el('input'),save=el('button','Name speichern');
@@ -266,7 +321,7 @@ async function render(){
       };
       save.onclick=()=>action(()=>saveLocalName(b,id,input.value),save);
       const nameBox=el('div');nameBox.className='nameBox';nameBox.append(input,save);
-      if(name)management.append(nameBox);else card.append(title,main.portrait,meta,main.note,nameBox);
+      if(name)management.append(nameBox);else card.append(title,display,placeholder,meta,state,portraitNote,nameBox);
       const targets=model.groups.filter(p=>p.id!==id&&p.name&&!isArchived(p));
       if(group.ids.length===1&&targets.length){
         const select=el('select'),empty=el('option','Bestehender Person zuordnen …'),assign=el('button','Zuordnen');
@@ -278,14 +333,14 @@ async function render(){
         (name?management:card).append(assignBox);
       }
       const primaryInfo=el('small','Haupt-ID: '+id+' · '+(model.nativeName(id)?'Tapo':Object.prototype.hasOwnProperty.call(manual,id)?'Lokal':'Nicht zugeordnet'));
-      const primaryRow=el('div');primaryRow.className='member';primaryRow.append(primaryInfo,main.button);management.append(primaryRow);
+      const primaryRow=el('div');primaryRow.className='member';primaryRow.append(primaryInfo,main.portrait,main.note,main.button);management.append(primaryRow);
       for(const member of group.ids.filter(v=>v!==id)){
         const sub=createFacePortrait(b,member),row=el('div'),detach=el('button','Zuordnung trennen');
         row.className='member aliasMember';detach.disabled=!ready;
         detach.onclick=()=>{if(confirm('Face-ID '+member+' von '+(name||id)+' trennen? Der frühere lokale Name bleibt erhalten.'))action(()=>changeLink(b,member,''),detach)};
         row.append(el('small','Weitere Face-ID: '+member+' · lokal zugeordnet'),sub.portrait,sub.note,sub.button,detach);management.append(row);
       }
-      if(name){card.append(title,main.portrait,meta,el('small','✓ Zugeordnet'));management.append(main.note,source,eventControls(b,group));card.append(management);}
+      if(name){card.append(title,display,placeholder,meta,state);management.append(portraitNote,source,eventControls(b,group));card.append(management);}
       else card.append(source,management,eventControls(b,group));
       if(!name||hidden){
         const archive=el('button',hidden?'Wiederherstellen':'Person archivieren');
