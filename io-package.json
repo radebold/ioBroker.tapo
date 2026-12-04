@@ -1,7 +1,8 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.24",
+    "version": "0.6.13-beta.25",
+    "messagebox": true,
     "news": {
       "0.6.13-beta.11": {
         "de": "Erweiterte lesende Gesichtsdatenbank-Diagnose",
@@ -334,6 +335,10 @@
       "0.6.13-beta.18": {
         "de": "Automatischer dauerhafter Gesichtsbildspeicher mit Fortschritt und Unbekannt-Filter",
         "en": "Automatic persistent face image cache with progress and unknown face filtering"
+      },
+      "0.6.13-beta.25": {
+        "de": "Temporärer Videoabruf im RAM, alter Videospeicher wird bereinigt, kompakte bekannte Personen und häufigerer Tapo-Abgleich",
+        "en": "Temporary RAM video transfer, legacy cache cleanup, compact known persons and more frequent Tapo sync"
       },
       "0.6.13-beta.24": {
         "de": "Begrenzte Videobitrate und Auflösung, FFprobe-Prüfung und eindeutige Größenfehler",
