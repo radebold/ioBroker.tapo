@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "tapo",
-    "version": "0.6.13-beta.28",
+    "version": "0.6.13-beta.29",
     "messagebox": true,
     "news": {
       "0.6.13-beta.11": {
@@ -335,6 +335,10 @@
       "0.6.13-beta.18": {
         "de": "Automatischer dauerhafter Gesichtsbildspeicher mit Fortschritt und Unbekannt-Filter",
         "en": "Automatic persistent face image cache with progress and unknown face filtering"
+      },
+      "0.6.13-beta.29": {
+        "de": "Admin-Socket Initialisierung, Verbindungsdiagnose und korrigierte iframe-Höhe",
+        "en": "Admin socket initialization, connection diagnostics and corrected iframe height"
       },
       "0.6.13-beta.28": {
         "de": "Personenverwaltung als zusätzlicher Reiter in der Instanzkonfiguration (Admin ab 7.7.28)",
